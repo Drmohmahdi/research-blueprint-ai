@@ -3,7 +3,7 @@ import { loginAs } from './helpers';
 
 test('@critical platform admin can operate the admin center; other roles cannot', async ({ page }) => {
   await page.goto('/admin/settings', { waitUntil: 'domcontentloaded' });
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('heading', { name: /مرحباً بك مجدداً في بصيرة|Welcome Back to Baseerah/ })).toBeVisible();
 
   await loginAs(page, 'e2e_researcher');
   await page.goto('/admin/settings', { waitUntil: 'domcontentloaded' });
