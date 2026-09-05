@@ -7,6 +7,8 @@ import {
   apiInviteMember, 
   apiListInvitations, 
   apiAcceptInvitation,
+  apiPatchOrganizationMember,
+  apiRevokeInvitation,
   setApiActiveOrgId,
   isPlanLimitError,
 } from '../../utils/api';
@@ -46,7 +48,9 @@ const buildHierarchy = (orgs: any[]): any[] => {
 export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ language }) => {
   const { user } = useProject();
   const canInvite = Boolean(user?.permissions?.includes('members.invite'));
+  const canManage = Boolean(user?.permissions?.includes('members.manage'));
   const canViewPii = Boolean(user?.permissions?.includes('members.view_pii'));
+  const canCreateOrg = Boolean(user?.permissions?.includes('org.create'));
   const [organizations, setOrganizations] = useState<any[]>([]);
   const [activeOrg, setActiveOrg] = useState<any | null>(null);
   const [members, setMembers] = useState<any[]>([]);
@@ -101,7 +105,7 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
 
   const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newOrgName.trim()) return;
+    if (!canCreateOrg || !newOrgName.trim()) return;
     setError('');
     setMessage('');
     
@@ -141,6 +145,46 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
       } else {
         setError(language === 'ar' ? 'فشل إرسال الدعوة. يرجى التحقق من الصلاحيات أو الباقة.' : 'Failed to send invitation. Check plan limits.');
       }
+    }
+  };
+
+  const handleChangeRole = async (membershipId: string, role: string, currentRole: string) => {
+    if (role === currentRole) return;
+    if (!window.confirm(language === 'ar' ? `تغيير الدور إلى ${role}؟` : `Change role to ${role}?`)) return;
+    setError('');
+    setMessage('');
+    const updated = await apiPatchOrganizationMember(membershipId, { role });
+    if (updated) {
+      setMessage(language === 'ar' ? 'تم تحديث دور العضو.' : 'Member role updated.');
+      loadData();
+    } else {
+      setError(language === 'ar' ? 'تعذر تغيير الدور.' : 'Could not change the role.');
+    }
+  };
+
+  const handleRemoveMember = async (membershipId: string, username: string) => {
+    if (!window.confirm(language === 'ar' ? `إزالة ${username} من المؤسسة؟` : `Remove ${username} from this organization?`)) return;
+    setError('');
+    setMessage('');
+    const updated = await apiPatchOrganizationMember(membershipId, { status: 'REMOVED' });
+    if (updated) {
+      setMessage(language === 'ar' ? 'أُزيل العضو.' : 'Member removed.');
+      loadData();
+    } else {
+      setError(language === 'ar' ? 'تعذر إزالة العضو.' : 'Could not remove the member.');
+    }
+  };
+
+  const handleRevokeInvite = async (invitationId: string, email: string) => {
+    if (!window.confirm(language === 'ar' ? `إلغاء دعوة ${email}؟` : `Revoke invitation for ${email}?`)) return;
+    setError('');
+    setMessage('');
+    const ok = await apiRevokeInvitation(invitationId);
+    if (ok) {
+      setMessage(language === 'ar' ? 'أُلغيت الدعوة.' : 'Invitation revoked.');
+      loadData();
+    } else {
+      setError(language === 'ar' ? 'تعذر إلغاء الدعوة.' : 'Could not revoke the invitation.');
     }
   };
 
@@ -219,6 +263,7 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
         <div className="space-y-6">
           
           {/* Create Workspace */}
+          {canCreateOrg && (
           <Card className="p-6 border-[var(--ds-border-subtle)] rounded-2xl bg-[var(--ds-surface-primary)]">
             <h4 className="text-h4 mb-4 flex items-center gap-2">
               <Plus size={18} className="text-path-identity" />
@@ -257,6 +302,7 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
               </Button>
             </form>
           </Card>
+          )}
 
           {/* Pending Invitations list */}
           {invitations.length > 0 && (
@@ -274,6 +320,11 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
                         {language === 'ar' ? `الدور المقترح: ${invite.role}` : `Role: ${invite.role}`}
                       </div>
                     </div>
+                    {canManage && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => void handleRevokeInvite(invite.id, invite.email)}>
+                        {language === 'ar' ? 'إلغاء' : 'Revoke'}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -318,8 +369,28 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({ lang
                     <div className="text-xs font-black">{member.username}</div>
                     <div className="text-caption text-[var(--ds-text-muted)] font-semibold mt-0.5">{canViewPii ? member.email : '—'}</div>
                   </div>
-                  <div className="px-3 py-1 rounded-full bg-[var(--ds-information-soft)] text-[var(--ds-information)] text-caption font-extrabold uppercase border border-info/20">
-                    {member.role}
+                  <div className="flex items-center gap-2">
+                    {canManage && member.role !== 'OWNER' && member.user_id !== user?.id ? (
+                      <>
+                        <select
+                          value={member.role}
+                          onChange={(event) => void handleChangeRole(member.id, event.target.value, member.role)}
+                          className="bg-[var(--ds-surface-primary)] border border-[var(--ds-border-subtle)] rounded-xl px-2 py-1 text-caption font-bold"
+                        >
+                          {user?.org_role === 'OWNER' && <option value="ORGANIZATION_ADMIN">{language === 'ar' ? 'مدير المؤسسة' : 'Org admin'}</option>}
+                          <option value="SUPERVISOR">{language === 'ar' ? 'مشرف' : 'Supervisor'}</option>
+                          <option value="RESEARCHER">{language === 'ar' ? 'باحث' : 'Researcher'}</option>
+                          <option value="VIEWER">{language === 'ar' ? 'مراقب' : 'Viewer'}</option>
+                        </select>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => void handleRemoveMember(member.id, member.username)}>
+                          {language === 'ar' ? 'إزالة' : 'Remove'}
+                        </Button>
+                      </>
+                    ) : (
+                      <div className="px-3 py-1 rounded-full bg-[var(--ds-information-soft)] text-[var(--ds-information)] text-caption font-extrabold uppercase border border-info/20">
+                        {member.role}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

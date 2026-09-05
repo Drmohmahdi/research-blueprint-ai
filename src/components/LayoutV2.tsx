@@ -297,7 +297,7 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
           ...(isPlatformAdmin ? [{ id: 'adminCenter', labelAr: 'مركز الإعدادات', labelEn: 'Control Center', icon: Settings }] : []),
           { id: 'saasWorkspaces', labelAr: 'مساحات العمل', labelEn: 'SaaS Workspaces', icon: FolderGit2 },
           ...(canViewBilling ? [{ id: 'saasBilling', labelAr: 'الاشتراكات والفوترة', labelEn: 'Plans & Billing', icon: Calculator }] : []),
-          ...(canViewAudit ? [{ id: 'saasAudit', labelAr: 'سجل الرقابة', labelEn: 'Audit logs', icon: FileLock2 }] : []),
+          ...(canViewAudit ? [{ id: 'saasAudit', labelAr: 'سجل المؤسسة', labelEn: 'Organization audit', icon: FileLock2 }] : []),
         ].filter(Boolean)
       }
     ];
@@ -452,7 +452,7 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
       smokeTest: { ar: 'Smoke Tests', en: 'Smoke Dashboard' },
       saasWorkspaces: { ar: 'مساحات العمل المشتركة', en: 'Shared Workspaces' },
       saasBilling: { ar: 'الباقات والفوترة', en: 'Plans & Billing' },
-      saasAudit: { ar: 'سجل الرقابة والأمان', en: 'Security Audit Logs' }
+      saasAudit: { ar: 'سجل عمليات المؤسسة', en: 'Organization audit trail' }
     };
 
     const parent = parentMap[currentView] || { ar: 'المنصة', en: 'Platform' };

@@ -394,7 +394,7 @@ export const SmokeTestDashboard: React.FC = () => {
                   <h4 className="text-h4 text-ink m-0">
                     {language === 'ar' ? tc.nameAr : tc.nameEn}
                   </h4>
-                  <span className={`text-[10px] font-bold ${
+                  <span className={`text-caption font-bold ${
                     tc.status === 'PENDING' ? 'text-muted' :
                     tc.status === 'RUNNING' ? 'text-ai' :
                     tc.status === 'PASSED' ? 'text-success' : 'text-danger'
@@ -406,7 +406,7 @@ export const SmokeTestDashboard: React.FC = () => {
                   {language === 'ar' ? tc.descriptionAr : tc.descriptionEn}
                 </p>
                 {tc.error && (
-                  <div className="mt-2 p-2 border border-danger/20 bg-danger/10 rounded text-[10px] text-danger font-semibold font-mono">
+                  <div className="mt-2 p-2 border border-danger/20 bg-danger/10 rounded text-caption text-danger font-semibold font-mono">
                     Error: {tc.error}
                   </div>
                 )}
@@ -421,7 +421,7 @@ export const SmokeTestDashboard: React.FC = () => {
             <Database size={14} />
             {language === 'ar' ? 'سجل تشغيل الفحوصات' : 'Diagnostic Log Terminal'}
           </h3>
-          <div className="flex-1 overflow-y-auto font-mono text-[10px] space-y-1.5 pt-3 pr-1 scrollbar-thin">
+          <div className="flex-1 overflow-y-auto font-mono text-caption space-y-1.5 pt-3 pr-1 scrollbar-thin">
             {logs.map((log, idx) => (
               <div key={idx} className="leading-relaxed break-all">
                 {log}

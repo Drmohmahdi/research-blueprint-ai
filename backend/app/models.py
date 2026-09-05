@@ -868,7 +868,7 @@ class UsageEvent(Base):
     id = Column(String, primary_key=True, index=True)
     organization_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    event_type = Column(String, nullable=False) # AI_REQUEST, PREDICTION_RUN, REPORT_EXPORT, FILE_UPLOAD_BYTES
+    event_type = Column(String, nullable=False) # AI_TOKENS, PREDICTION_RUNS, REPORT_EXPORT, FILE_UPLOAD_BYTES
     resource_type = Column(String, nullable=True)
     resource_id = Column(String, nullable=True)
     quantity = Column(Float, nullable=False, default=1.0)

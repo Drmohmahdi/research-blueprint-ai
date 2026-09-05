@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useProject } from '../context/ProjectContext';
 import { PublicFooter, PublicHeader } from './PublicChrome';
 import { CONTACT_EMAIL, CONTACT_PHONE } from './contact';
+import { applyMarketingSeo } from './seo';
+import { PAGE_SEO } from './marketingContent';
 const LAST_UPDATED = '2026-09-05';
 
 interface Section {
@@ -177,6 +179,17 @@ const SECTIONS: Section[] = [
 export const PrivacyPolicy: React.FC = () => {
   const { language } = useProject();
   const isAr = language === 'ar';
+
+  useEffect(() => {
+    const seo = PAGE_SEO['/privacy'];
+    document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+    applyMarketingSeo({
+      title: isAr ? seo.titleAr : seo.titleEn,
+      description: isAr ? seo.descAr : seo.descEn,
+      path: '/privacy',
+      lang: isAr ? 'ar' : 'en',
+    });
+  }, [isAr]);
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
   return (

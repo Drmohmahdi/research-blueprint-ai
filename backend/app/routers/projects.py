@@ -8,7 +8,7 @@ import uuid
 from ..db import get_db
 from .. import models, schemas
 from ..services.tenant_context import get_tenant_context, TenantContext
-from ..services.rbac import PERM_PROJECTS_CREATE, require_permission
+from ..services.rbac import PERM_PROJECTS_CREATE, PERM_PROJECTS_VIEW, require_permission
 from ..services.sanitization import sanitize_text
 from ..services.research_design import project_access, member_relationship
 from ..rate_limit import limiter
@@ -22,7 +22,7 @@ _EDIT_CAPABLE_RELATIONSHIPS = {"PI", "CO_RESEARCHER", "DATA_ANALYST"}
 
 
 def _require_project_edit(db: Session, project: models.ResearchProject, context: TenantContext) -> None:
-    if context.is_global_admin or project.userId == context.user.id:
+    if project.userId == context.user.id:
         return
     if member_relationship(db, project, context.user.id) in _EDIT_CAPABLE_RELATIONSHIPS:
         return
@@ -153,8 +153,10 @@ def create_project(
 
     # Enforce atomic project limit for organization's active plan
     from ..services.billing import EntitlementService
+    from ..services.tenant_context import get_subscription_family_ids
+    family_ids = get_subscription_family_ids(db, context)
     project_count = db.query(models.ResearchProject).filter(
-        models.ResearchProject.organizationId == context.organization.id
+        models.ResearchProject.organizationId.in_(family_ids)
     ).count()
     EntitlementService.require_limit(db, context.organization.id, "MAX_PROJECTS", project_count)
 
@@ -255,7 +257,7 @@ def create_project(
 @router.get("", response_model=List[schemas.ProjectResponse])
 def list_projects(
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_PROJECTS_VIEW))
 ):
     # Same-tenant horizontal boundary: this returns the full project record
     # (identical shape to get_project below), so it must not be org-wide —
@@ -276,7 +278,7 @@ def list_projects(
 def get_project(
     project_id: str,
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_PROJECTS_VIEW))
 ):
     proj = project_access(db, project_id, context)
     if not proj:
@@ -390,11 +392,11 @@ def delete_project(
     if not proj:
         raise HTTPException(status_code=404, detail="Project not found or access denied")
     # Deletion is irreversible and destroys every sub-resource — deliberately
-    # narrower than the edit-capable set above: only the actual owner (or
-    # platform admin) may delete, never a PI/co-researcher/data-analyst
+    # narrower than the edit-capable set above: only the actual owner may
+    # delete, never a PI/co-researcher/data-analyst
     # relationship alone. No existing register or code establishes a broader
     # authority for this specific action, so none is invented here.
-    if not (context.is_global_admin or proj.userId == context.user.id):
+    if proj.userId != context.user.id:
         raise HTTPException(status_code=403, detail="Only the project owner may delete this project")
 
     # Audit deletion

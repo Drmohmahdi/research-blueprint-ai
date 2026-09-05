@@ -182,7 +182,7 @@ class ThesisHandoffCreate(BaseModel):
 
 
 def admin(ctx: TenantContext) -> bool:
-    return ctx.is_global_admin or (ctx.role or "").upper() in ADMIN_ROLES
+    return (ctx.role or "").upper() in ADMIN_ROLES
 
 
 def thesis_event(db, thesis, event_type, actor_id, title_ar, title_en, message_ar, message_en, scope):

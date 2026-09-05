@@ -5,8 +5,14 @@ export async function login(page: Page) {
 }
 
 export async function loginAs(page: Page, username: string) {
-  // Clear cookies so /login always shows (idempotent across users).
+  // Clear cookies and the cached session user so /login always shows
+  // when switching personas in the same browser context.
   await page.context().clearCookies();
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    localStorage.removeItem('rb_user');
+    localStorage.removeItem('rb_auth_token');
+  });
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await page.getByPlaceholder(/أدخل اسم المستخدم|Enter username/).fill(username);
   await page.locator('input[type="password"]').fill('E2ePass123!');

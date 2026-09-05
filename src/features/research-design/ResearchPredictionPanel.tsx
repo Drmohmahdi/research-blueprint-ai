@@ -52,7 +52,7 @@ export const ResearchPredictionPanel: React.FC<ResearchPredictionPanelProps> = (
           <TrendingUp size={16} />
           <span>{isAr ? 'محرك التنبؤ العلمي والتوقع الإحصائي' : 'Scientific Prediction Engine'}</span>
         </div>
-        <span className={`px-2 py-0.5 text-[10px] font-bold rounded ${badgeColor}`}>
+        <span className={`px-2 py-0.5 text-caption font-bold rounded ${badgeColor}`}>
           {forecastTitle}
         </span>
       </div>
@@ -88,19 +88,19 @@ export const ResearchPredictionPanel: React.FC<ResearchPredictionPanelProps> = (
       {/* Prediction Metrics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
         <div className="bg-[var(--ds-surface-primary)] p-2.5 rounded-lg border border-[var(--ds-border-subtle)]">
-          <span className="text-[10px] text-[var(--ds-text-secondary)] block">{isAr ? 'حجم الأثر التقديري' : 'Point Estimate (d)'}</span>
+          <span className="text-caption text-[var(--ds-text-secondary)] block">{isAr ? 'حجم الأثر التقديري' : 'Point Estimate (d)'}</span>
           <span className="text-sm font-black text-ink ds-numeric">{pointEstimate}</span>
         </div>
         <div className="bg-[var(--ds-surface-primary)] p-2.5 rounded-lg border border-[var(--ds-border-subtle)]">
-          <span className="text-[10px] text-[var(--ds-text-secondary)] block">{isAr ? 'فترة التنبؤ 95%' : '95% Interval'}</span>
+          <span className="text-caption text-[var(--ds-text-secondary)] block">{isAr ? 'فترة التنبؤ 95%' : '95% Interval'}</span>
           <span className="text-xs font-bold text-ink ds-numeric">[{lowerBound} , {upperBound}]</span>
         </div>
         <div className="bg-[var(--ds-surface-primary)] p-2.5 rounded-lg border border-[var(--ds-border-subtle)]">
-          <span className="text-[10px] text-[var(--ds-text-secondary)] block">{isAr ? 'القوة المتوقعة' : 'Expected Power'}</span>
+          <span className="text-caption text-[var(--ds-text-secondary)] block">{isAr ? 'القوة المتوقعة' : 'Expected Power'}</span>
           <span className="text-sm font-bold text-success ds-numeric">{(expectedPower * 100).toFixed(0)}%</span>
         </div>
         <div className="bg-[var(--ds-surface-primary)] p-2.5 rounded-lg border border-[var(--ds-border-subtle)]">
-          <span className="text-[10px] text-[var(--ds-text-secondary)] block">{isAr ? 'معدل التسرب' : 'Attrition Risk'}</span>
+          <span className="text-caption text-[var(--ds-text-secondary)] block">{isAr ? 'معدل التسرب' : 'Attrition Risk'}</span>
           <span className="text-xs font-bold text-warning ds-numeric">{expectedAttrition}</span>
         </div>
       </div>

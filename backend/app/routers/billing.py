@@ -5,6 +5,7 @@ import secrets
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -13,7 +14,10 @@ from ..config import settings
 from ..services.tenant_context import (
     TenantContext,
     get_tenant_context,
+    get_organization_family_ids,
+    count_family_active_seats,
 )
+from ..services.storage import StorageQuotaService
 from ..services.rbac import PERM_BILLING_MANAGE, PERM_BILLING_VIEW, require_permission
 from ..services.billing import (
     EntitlementService,
@@ -22,6 +26,8 @@ from ..services.billing import (
     WebhookHandler,
     ensure_plans_and_pricing_seeded,
     ensure_organization_subscription,
+    apply_due_subscription_transitions,
+    should_start_trial,
     SubscriptionStatus,
     InvoiceStatus,
     DEFAULT_CURRENCY,
@@ -202,6 +208,7 @@ def get_current_subscription(
     Returns current organization subscription status and plan details.
     """
     sub = ensure_organization_subscription(db, context.organization.id)
+    apply_due_subscription_transitions(db, sub)
     plan = db.query(models.Plan).filter(models.Plan.id == sub.plan_id).first()
     if not plan:
         plan = db.query(models.Plan).filter(models.Plan.code == "FREE").first()
@@ -252,45 +259,52 @@ def get_organization_usage(
 ):
     """
     Computes real server-side usage metrics and percentage against plan limits.
+    Counts the subscription owner and its descendants, matching enforcement.
     """
-    org_id = context.organization.id
-    ents = EntitlementService.get_organization_entitlements(db, org_id)
+    family_ids = get_organization_family_ids(db, context.subscription_owner_id)
+    ents = EntitlementService.get_organization_entitlements(db, context.organization.id)
     limits = ents.get("limits", {})
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
 
-    # 1. Projects Count
     projects_count = db.query(models.ResearchProject).filter(
-        models.ResearchProject.organizationId == org_id
+        models.ResearchProject.organizationId.in_(family_ids)
     ).count()
-
-    # 2. Members Count
-    members_count = db.query(models.OrganizationMembership).filter(
-        models.OrganizationMembership.organization_id == org_id,
-        models.OrganizationMembership.status == "ACTIVE"
-    ).count()
-
-    # 3. External Reviews Count
+    members_count = count_family_active_seats(db, family_ids)
     external_reviews_count = db.query(models.ReviewerAssignment).join(
         models.PeerReviewCase, models.ReviewerAssignment.case_id == models.PeerReviewCase.id
     ).filter(
-        models.PeerReviewCase.organization_id == org_id,
+        models.PeerReviewCase.organization_id.in_(family_ids),
         models.ReviewerAssignment.reviewer_type == "EXTERNAL"
     ).count()
+    reports_generated_monthly = int(db.query(func.coalesce(func.sum(models.UsageEvent.quantity), 0)).filter(
+        models.UsageEvent.organization_id.in_(family_ids),
+        models.UsageEvent.event_type == "REPORT_EXPORT",
+        models.UsageEvent.billing_period == period,
+    ).scalar() or 0)
+    storage_mb = round(StorageQuotaService.family_used_bytes(db, family_ids) / (1024 * 1024), 2)
 
     usage_dict = {
         "projects_count": projects_count,
         "members_count": members_count,
         "external_reviews_count": external_reviews_count,
-        "reports_generated_monthly": 0,
-        "storage_mb": 0.0
+        "reports_generated_monthly": reports_generated_monthly,
+        "storage_mb": storage_mb,
     }
 
+    limit_aliases = {
+        "projects_count": "max_projects",
+        "members_count": "max_members",
+        "external_reviews_count": "max_external_reviews",
+        "reports_generated_monthly": "max_reports_monthly",
+        "storage_mb": "max_storage_mb",
+    }
     percentages = {}
     for k, val in usage_dict.items():
-        lim_val = limits.get(f"max_{k.replace('_count', '')}", limits.get(f"max_{k}", -1))
+        lim_val = limits.get(limit_aliases[k], -1)
         if lim_val == -1 or lim_val == 0:
             percentages[k] = 0.0
         else:
-            percentages[k] = min(round((val / lim_val) * 100.0, 1), 100.0)
+            percentages[k] = min(round((float(val) / float(lim_val)) * 100.0, 1), 100.0)
 
     return UsageMetricsResponse(
         quota=limits,
@@ -407,34 +421,43 @@ def change_subscription_plan(
     subtotal_minor_units = price_row.price_minor_units if price_row else target_plan.price_minor_units
     subtotal, tax_amount, total = calculate_invoice_amounts(subtotal_minor_units, DEFAULT_TAX_RATE_BPS)
 
-    if settings.ENVIRONMENT == "production" and subtotal_minor_units > 0:
+    sub = ensure_organization_subscription(db, context.organization.id)
+    start_trial = should_start_trial(db, sub, target_plan)
+
+    if settings.ENVIRONMENT == "production" and subtotal_minor_units > 0 and not start_trial:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Paid plans require a verified payment-provider event"
         )
 
-    sub = ensure_organization_subscription(db, context.organization.id)
     now = datetime.datetime.now(datetime.UTC)
     now_str = now.isoformat()
     period_days = 365 if interval_upper == "YEARLY" else 30
 
     sub.plan_id = target_plan.id
-    sub.status = SubscriptionStatus.ACTIVE.value
     sub.billing_interval = interval_upper
     sub.unit_amount_minor_units = subtotal_minor_units
     sub.current_period_start = now_str
-    sub.current_period_end = (now + datetime.timedelta(days=period_days)).isoformat()
     sub.cancel_at_period_end = False
     sub.updated_at = now_str
+    if start_trial:
+        trial_end = now + datetime.timedelta(days=int(target_plan.trial_days or 0))
+        sub.status = SubscriptionStatus.TRIALING.value
+        sub.trial_ends_at = trial_end.isoformat()
+        sub.current_period_end = trial_end.isoformat()
+        invoice_status = InvoiceStatus.DRAFT.value
+    else:
+        sub.status = SubscriptionStatus.ACTIVE.value
+        sub.current_period_end = (now + datetime.timedelta(days=period_days)).isoformat()
+        invoice_status = InvoiceStatus.PAID.value if subtotal_minor_units > 0 else InvoiceStatus.DRAFT.value
 
-    # Generate Invoice
     invoice = InvoiceService.create_invoice_for_subscription(
         db=db,
         organization=context.organization,
         subscription=sub,
         plan=target_plan,
         subtotal_minor_units=subtotal_minor_units,
-        status_val=InvoiceStatus.PAID.value if subtotal_minor_units > 0 else InvoiceStatus.DRAFT.value
+        status_val=invoice_status
     )
 
     # Audit Log
@@ -474,7 +497,11 @@ def cancel_subscription(
     now_str = datetime.datetime.now(datetime.UTC).isoformat()
 
     if body.immediately:
-        sub.status = SubscriptionStatus.CANCELED.value
+        free_plan = db.query(models.Plan).filter(models.Plan.code == "FREE").first()
+        if free_plan:
+            sub.plan_id = free_plan.id
+        sub.status = SubscriptionStatus.ACTIVE.value
+        sub.cancel_at_period_end = False
         sub.cancelled_at = now_str
         sub.updated_at = now_str
     else:

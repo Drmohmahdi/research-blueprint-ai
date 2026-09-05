@@ -82,7 +82,9 @@ with SessionLocal() as db:
     plan = Plan(
         id="pln-e2e-free", code="FREE", name="Free Plan", name_ar="الخطة المجانية",
         name_en="Free Plan", billing_interval="MONTHLY", price=0, price_minor_units=0,
-        currency="SAR", features_json={}, limits_json={"max_projects": 100},
+        currency="SAR",
+        features_json={"PEER_REVIEW": True, "PROMOTION_ENGINE": True, "EXTERNAL_REVIEWERS": True, "EXPORT_PDF": True, "AI_ASSISTANCE": True},
+        limits_json={"max_projects": 100, "max_members": 50, "max_reports_monthly": 500, "max_external_reviews": 50, "max_storage_mb": 20480},
         created_at=stamp(),
     )
     db.add(plan); db.commit()

@@ -25,6 +25,8 @@ test('@critical public routes, aliases, footer, and 404 stay connected', async (
 
   await page.goto('/register', { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(/\/login\?mode=register/);
+  await expect(page.getByRole('checkbox')).toBeVisible();
+  await expect(page.locator('form').getByRole('link', { name: /الشروط والأحكام|Terms/ })).toBeVisible();
 
   await page.goto('/signup', { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveURL(/\/login\?mode=register/);

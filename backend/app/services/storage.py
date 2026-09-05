@@ -10,9 +10,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import update as sa_update, case, func as sa_func
 from sqlalchemy.orm import Session
 from .. import models
-from .tenant_context import GLOBAL_ADMIN_ROLES
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 1. CONSTANTS & SECURITY CONFIGURATION
 # ─────────────────────────────────────────────────────────────────────────────
@@ -548,6 +545,25 @@ class StorageQuotaService:
         ).first()
         return int(row.used_bytes) if row else 0
 
+    @staticmethod
+    def family_used_bytes(db: Session, org_ids: list) -> int:
+        """Sum reserved or actual file bytes across a billing family."""
+        if not org_ids:
+            return 0
+        rows = db.query(models.StorageQuotaUsage).filter(
+            models.StorageQuotaUsage.organization_id.in_(org_ids)
+        ).all()
+        counted = {row.organization_id: int(row.used_bytes or 0) for row in rows}
+        total = sum(counted.values())
+        missing = [org_id for org_id in org_ids if org_id not in counted]
+        if missing:
+            file_sum = db.query(sa_func.sum(models.UploadedFile.size_bytes)).filter(
+                models.UploadedFile.organization_id.in_(missing),
+                models.UploadedFile.deleted_at.is_(None),
+            ).scalar() or 0
+            total += int(file_sum)
+        return int(total)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 4. FILE ACCESS POLICY & AUTHORIZATION SERVICE
@@ -570,17 +586,7 @@ class FileAccessPolicy:
         if file.organization_id != org.id:
             return False
 
-        # 2. Superadmin or Org Admin / Owner
-        # Platform-wide admin only — organization-role admin/owner does NOT
-        # imply blanket file access (matches this platform's established
-        # resource-scoped authority invariant: org role is not a substitute
-        # for an explicit per-resource relationship). An org admin needing
-        # a specific sensitive file (e.g. raw dataset bytes) must hold the
-        # same explicit grant/relationship any other member would need.
-        if (user.role or "").upper() in GLOBAL_ADMIN_ROLES:
-            return True
-
-        # 3. File Uploader Ownership
+        # 2. File Uploader Ownership — platform admin is not a file override.
         if file.uploaded_by == user.id:
             return True
 
@@ -678,16 +684,7 @@ class FileAccessPolicy:
         if affiliation:
             return False, "لا يمكن حذف ملف وثيقة رسمية معتمدة أكاديميًا / Cannot delete verified academic evidence file"
 
-        # 3. Ownership / Role authorization
-        # Platform-wide admin only — organization-role admin/owner does NOT
-        # imply blanket file access (matches this platform's established
-        # resource-scoped authority invariant: org role is not a substitute
-        # for an explicit per-resource relationship). An org admin needing
-        # a specific sensitive file (e.g. raw dataset bytes) must hold the
-        # same explicit grant/relationship any other member would need.
-        if (user.role or "").upper() in GLOBAL_ADMIN_ROLES:
-            return True, "Authorized by Admin role"
-
+        # 3. Ownership — platform admin is not a file override.
         if file.uploaded_by == user.id:
             return True, "Authorized by Uploader ownership"
 

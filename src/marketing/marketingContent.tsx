@@ -70,6 +70,24 @@ export const PAGE_SEO: Record<string, { titleAr: string; titleEn: string; descAr
     descAr: 'موجز تشغيلي للجامعات: عزل بيانات، رسائل جامعية، تحكيم وترقيات — عبر طلب عرض لا بطاقة.',
     descEn: 'An operational brief for universities: tenant isolation, thesis operations, review and promotions — via a demo request, not a card checkout.',
   },
+  '/login': {
+    titleAr: 'دخول أو إنشاء حساب — بصيرة',
+    titleEn: 'Sign in or create an account — Baseerah',
+    descAr: 'ادخل إلى مساحة البحث أو أنشئ حسابًا مجانيًا. الباقات المدفوعة تُطلب من الفوترة داخل الحساب أو عبر عرض مؤسسي.',
+    descEn: 'Sign in to your research workspace or create a free account. Paid plans are requested from in-app billing or an institutional demo.',
+  },
+  '/terms': {
+    titleAr: 'الشروط والأحكام — بصيرة',
+    titleEn: 'Terms of Service — Baseerah',
+    descAr: 'شروط استخدام منصة بصيرة للبحث العلمي: الحسابات، المسؤوليات الأكاديمية، والاشتراك.',
+    descEn: 'Terms for using the Baseerah academic research platform: accounts, academic responsibility, and subscriptions.',
+  },
+  '/privacy': {
+    titleAr: 'سياسة الخصوصية — بصيرة',
+    titleEn: 'Privacy Policy — Baseerah',
+    descAr: 'كيف تجمع بصيرة البيانات وتعالجها وفق نظام حماية البيانات الشخصية في المملكة.',
+    descEn: 'How Baseerah collects and processes data under Saudi Arabia’s Personal Data Protection Law.',
+  },
 };
 
 export const FEATURES = [

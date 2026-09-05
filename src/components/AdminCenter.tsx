@@ -6,8 +6,10 @@ import {
   Settings, Shield, Building2, CreditCard, Terminal,
   Activity, Database, Layers, ToggleLeft, ToggleRight,
   Sparkles, Server, Save, RefreshCw,
-  FileText, Brain, Mail
+  FileText, Brain, Mail, Users
 } from 'lucide-react';
+import { AdminUsersPanel } from './AdminUsersPanel';
+import { AdminOrgsPanel } from './AdminOrgsPanel';
 import { SuperAdminDashboard } from '../features/saas/SuperAdminDashboard';
 import { BillingDashboard } from '../features/saas/BillingDashboard';
 import { OrganizationSwitcher } from '../features/saas/OrganizationSwitcher';
@@ -19,7 +21,7 @@ import type { SystemStatusResponse } from '../utils/api';
 
 export const AdminCenter: React.FC = () => {
   const { language } = useProject();
-  const [activeTab, setActiveTab] = useState<'leads' | 'config' | 'orgs' | 'billing' | 'audits' | 'diagnostics'>('leads');
+  const [activeTab, setActiveTab] = useState<'leads' | 'users' | 'config' | 'orgs' | 'billing' | 'audits' | 'diagnostics'>('leads');
 
   // ── Real data from the API ──
   const [status, setStatus] = useState<SystemStatusResponse | null>(null);
@@ -37,20 +39,26 @@ export const AdminCenter: React.FC = () => {
   const [aiModel, setAiModel] = useState('gemini-2.0-flash');
   const [announcementAr, setAnnouncementAr] = useState('');
   const [announcementEn, setAnnouncementEn] = useState('');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [savedMaintenanceMode, setSavedMaintenanceMode] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const loadAll = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [statusData, settingsData] = await Promise.all([
         apiGetSystemStatus(),
         apiGetAdminSettings(),
       ]);
+      if (!statusData && !settingsData) {
+        setLoadError(language === 'ar' ? 'تعذر تحميل مركز الإدارة من الخادم.' : 'Could not load the admin center from the server.');
+      }
       if (statusData) setStatus(statusData);
       if (settingsData) {
         setSettings(settingsData.settings);
         setFeatureFlags(settingsData.feature_flags);
         applyFeatureFlagOverrides(settingsData.feature_flags);
-        // Populate local editors
         const s = settingsData.settings;
         setPlatformTitleAr(String(s['platform.title_ar'] ?? ''));
         setPlatformTitleEn(String(s['platform.title_en'] ?? ''));
@@ -59,9 +67,12 @@ export const AdminCenter: React.FC = () => {
         setAiModel(String(s['platform.ai_model'] ?? 'gemini-2.0-flash'));
         setAnnouncementAr(String(s['platform.announcement_ar'] ?? ''));
         setAnnouncementEn(String(s['platform.announcement_en'] ?? ''));
+        const nextMaintenance = Boolean(s['platform.maintenance_mode']);
+        setMaintenanceMode(nextMaintenance);
+        setSavedMaintenanceMode(nextMaintenance);
       }
-    } catch (e) {
-      console.error('Failed to load admin data', e);
+    } catch {
+      setLoadError(language === 'ar' ? 'تعذر تحميل مركز الإدارة من الخادم.' : 'Could not load the admin center from the server.');
     } finally {
       setLoading(false);
     }
@@ -72,6 +83,17 @@ export const AdminCenter: React.FC = () => {
   const saveSettings = async () => {
     setSaving(true);
     setSaveMessage('');
+    if (maintenanceMode && !savedMaintenanceMode) {
+      const confirmed = window.confirm(
+        language === 'ar'
+          ? 'تفعيل وضع الصيانة سيوقف واجهات الـ API غير الإدارية برمز 503. مسارات الإدارة وتسجيل الدخول تبقى مفتوحة. المتابعة؟'
+          : 'Maintenance mode returns 503 on non-admin APIs. Admin and sign-in routes stay open. Continue?',
+      );
+      if (!confirmed) {
+        setSaving(false);
+        return;
+      }
+    }
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
       setSaveMessage(language === 'ar' ? 'أدخل بريد تواصل صالحًا' : 'Enter a valid contact email');
       setSaving(false);
@@ -85,10 +107,12 @@ export const AdminCenter: React.FC = () => {
       'platform.ai_model': aiModel,
       'platform.announcement_ar': announcementAr,
       'platform.announcement_en': announcementEn,
+      'platform.maintenance_mode': maintenanceMode,
     };
     const result = await apiUpdateAdminSettings(updates);
     if (result) {
       setSettings(result.settings);
+      setSavedMaintenanceMode(maintenanceMode);
       setSaveMessage(language === 'ar' ? 'تم حفظ الإعدادات بنجاح' : 'Settings saved successfully');
     } else {
       setSaveMessage(language === 'ar' ? 'فشل حفظ الإعدادات' : 'Failed to save settings');
@@ -99,6 +123,12 @@ export const AdminCenter: React.FC = () => {
 
   const toggleFlag = async (flagName: string) => {
     const newVal = !featureFlags[flagName];
+    const confirmed = window.confirm(
+      language === 'ar'
+        ? `تأكيد ${newVal ? 'تفعيل' : 'تعطيل'} المفتاح ${flagName} لكل المستخدمين؟`
+        : `${newVal ? 'Enable' : 'Disable'} ${flagName} for every signed-in user?`,
+    );
+    if (!confirmed) return;
     const key = `feature_flag.${flagName}`;
     const result = await apiUpdateAdminSettings({ [key]: newVal });
     if (result) {
@@ -110,6 +140,7 @@ export const AdminCenter: React.FC = () => {
 
   const tabConfig = [
     { id: 'leads' as const, labelAr: 'طلبات التواصل', labelEn: 'Inbound leads', icon: Mail },
+    { id: 'users' as const, labelAr: 'حسابات المنصة', labelEn: 'Platform users', icon: Users },
     { id: 'config' as const, labelAr: 'إعدادات المنصة', labelEn: 'General Settings', icon: Settings },
     { id: 'orgs' as const, labelAr: 'المستأجرين والأعضاء', labelEn: 'Organizations & Users', icon: Building2 },
     { id: 'billing' as const, labelAr: 'الباقات والفوترة', labelEn: 'Plans & Billing', icon: CreditCard },
@@ -139,7 +170,7 @@ export const AdminCenter: React.FC = () => {
             <Database size={18} />
           </div>
           <div>
-            <div className="text-[10px] text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
+            <div className="text-caption text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
               {language === 'ar' ? 'قاعدة البيانات' : 'Database'}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
@@ -156,7 +187,7 @@ export const AdminCenter: React.FC = () => {
             <Activity size={18} />
           </div>
           <div>
-            <div className="text-[10px] text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
+            <div className="text-caption text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
               {language === 'ar' ? 'المنصة' : 'Platform'}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
@@ -171,11 +202,11 @@ export const AdminCenter: React.FC = () => {
             <Brain size={18} />
           </div>
           <div>
-            <div className="text-[10px] text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
+            <div className="text-caption text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
               {language === 'ar' ? 'الذكاء الاصطناعي' : 'AI Provider'}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="text-[10px] font-black text-[var(--ds-text-primary)] truncate max-w-[120px]">{status?.ai_provider?.includes('LIVE') ? (language === 'ar' ? 'موفر مباشر' : 'Live') : (language === 'ar' ? 'محاكي' : 'Fake')}</span>
+              <span className="text-caption font-black text-[var(--ds-text-primary)] truncate max-w-[120px]">{status?.ai_provider?.includes('LIVE') ? (language === 'ar' ? 'موفر مباشر' : 'Live') : (language === 'ar' ? 'محاكي' : 'Fake')}</span>
               <span className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase ${status?.ai_provider?.includes('LIVE') ? 'bg-[var(--ds-success-soft)] text-success' : 'bg-warning/10 text-warning'}`}>
                 {status?.ai_provider?.includes('LIVE') ? 'Live' : 'fake'}
               </span>
@@ -188,7 +219,7 @@ export const AdminCenter: React.FC = () => {
             <FileText size={18} />
           </div>
           <div>
-            <div className="text-[10px] text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
+            <div className="text-caption text-[var(--ds-text-muted)] font-black uppercase tracking-wider">
               {language === 'ar' ? 'الملفات والنداءات' : 'Files & AI'}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
@@ -223,7 +254,11 @@ export const AdminCenter: React.FC = () => {
 
       {/* Tab content */}
       <div className="space-y-4">
+        {loadError && (
+          <p role="alert" className="text-caption font-bold text-[var(--ds-danger)] m-0">{loadError}</p>
+        )}
         {activeTab === 'leads' && <MarketingLeadsPanel language={language} />}
+        {activeTab === 'users' && <AdminUsersPanel language={language} />}
         {/* Tab 1: Real platform settings */}
         {activeTab === 'config' && (
           loading ? (
@@ -247,27 +282,27 @@ export const AdminCenter: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-bold text-secondary">
                   <div className="space-y-1">
-                    <label htmlFor="admin-title-ar" className="text-[10px] text-muted block">{language === 'ar' ? 'اسم المنصة بالعربية' : 'Arabic Platform Title'}</label>
+                    <label htmlFor="admin-title-ar" className="text-caption text-muted block">{language === 'ar' ? 'اسم المنصة بالعربية' : 'Arabic Platform Title'}</label>
                     <input id="admin-title-ar" type="text" value={platformTitleAr} onChange={e => setPlatformTitleAr(e.target.value)} maxLength={120}
                       className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="admin-title-en" className="text-[10px] text-muted block">{language === 'ar' ? 'اسم المنصة بالإنجليزية' : 'English Platform Title'}</label>
+                    <label htmlFor="admin-title-en" className="text-caption text-muted block">{language === 'ar' ? 'اسم المنصة بالإنجليزية' : 'English Platform Title'}</label>
                     <input id="admin-title-en" type="text" value={platformTitleEn} onChange={e => setPlatformTitleEn(e.target.value)} maxLength={120}
                       className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="admin-contact-email" className="text-[10px] text-muted block">{language === 'ar' ? 'البريد الإلكتروني للتواصل' : 'Contact Email'}</label>
+                    <label htmlFor="admin-contact-email" className="text-caption text-muted block">{language === 'ar' ? 'البريد الإلكتروني للتواصل' : 'Contact Email'}</label>
                     <input id="admin-contact-email" type="email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} dir="ltr" maxLength={254}
                       className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="admin-contact-phone" className="text-[10px] text-muted block">{language === 'ar' ? 'رقم الجوال للتواصل' : 'Contact Phone'}</label>
+                    <label htmlFor="admin-contact-phone" className="text-caption text-muted block">{language === 'ar' ? 'رقم الجوال للتواصل' : 'Contact Phone'}</label>
                     <input id="admin-contact-phone" type="tel" value={contactPhone} onChange={e => setContactPhone(e.target.value)} dir="ltr" maxLength={32}
                       className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="admin-ai-model" className="text-[10px] text-muted block">{language === 'ar' ? 'نموذج الذكاء الاصطناعي الافتراضي' : 'Default AI Model'}</label>
+                    <label htmlFor="admin-ai-model" className="text-caption text-muted block">{language === 'ar' ? 'نموذج الذكاء الاصطناعي الافتراضي' : 'Default AI Model'}</label>
                     <select id="admin-ai-model" value={aiModel} onChange={e => setAiModel(e.target.value)}
                       className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]">
                       <option value="gemini-2.0-flash">gemini-2.0-flash (Recommended)</option>
@@ -278,15 +313,29 @@ export const AdminCenter: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="admin-announcement-ar" className="text-[10px] text-muted block">{language === 'ar' ? 'إعلان المنصة (عربي)' : 'Platform Announcement (Arabic)'}</label>
+                  <label htmlFor="admin-announcement-ar" className="text-caption text-muted block">{language === 'ar' ? 'إعلان المنصة (عربي)' : 'Platform Announcement (Arabic)'}</label>
                   <textarea id="admin-announcement-ar" value={announcementAr} onChange={e => setAnnouncementAr(e.target.value)} rows={2} maxLength={500}
                     className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="admin-announcement-en" className="text-[10px] text-muted block">{language === 'ar' ? 'إعلان المنصة (إنجليزي)' : 'Platform Announcement (English)'}</label>
+                  <label htmlFor="admin-announcement-en" className="text-caption text-muted block">{language === 'ar' ? 'إعلان المنصة (إنجليزي)' : 'Platform Announcement (English)'}</label>
                   <textarea id="admin-announcement-en" value={announcementEn} onChange={e => setAnnouncementEn(e.target.value)} rows={2} maxLength={500}
                     className="w-full bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-ink text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]" />
                 </div>
+
+                <label className="flex items-start gap-2.5 text-caption font-semibold text-[var(--ds-text-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={maintenanceMode}
+                    onChange={(event) => setMaintenanceMode(event.target.checked)}
+                    className="mt-0.5 accent-[var(--ds-primary)]"
+                  />
+                  <span>
+                    {language === 'ar'
+                      ? 'وضع الصيانة: واجهات الـ API غير الإدارية تُرجع 503. مسارات الإدارة وتسجيل الدخول تبقى مفتوحة.'
+                      : 'Maintenance mode: non-admin APIs return 503. Admin and sign-in routes stay available.'}
+                  </span>
+                </label>
 
                 <div className="flex justify-end pt-2 border-t border-[var(--ds-border-subtle)]">
                   <button
@@ -355,7 +404,7 @@ export const AdminCenter: React.FC = () => {
                   ].map((item, i) => (
                     <div key={i} className="flex justify-between items-center border-b border-subtle pb-2">
                       <span>{language === 'ar' ? item.labelAr : item.labelEn}</span>
-                      <span className={`font-mono text-[10px] font-bold ${item.color}`}>{item.value}</span>
+                      <span className={`font-mono text-caption font-bold ${item.color}`}>{item.value}</span>
                     </div>
                   ))}
                 </div>
@@ -371,7 +420,7 @@ export const AdminCenter: React.FC = () => {
                     ? 'يتم تحميل جميع الإعدادات والمؤشرات من الخادم مباشرة. يتم حفظ التغييرات فور النقر على "حفظ التغييرات".'
                     : 'All settings and metrics are loaded from the server in real time. Changes are saved when you click "Save Settings".'}
                 </p>
-                <button onClick={loadAll} className="flex items-center gap-1.5 text-[10px] font-black text-action hover:underline transition-colors cursor-pointer">
+                <button onClick={loadAll} className="flex items-center gap-1.5 text-caption font-black text-action hover:underline transition-colors cursor-pointer">
                   <RefreshCw size={12} />
                   <span>{language === 'ar' ? 'تحديث البيانات' : 'Refresh data'}</span>
                 </button>
@@ -382,7 +431,10 @@ export const AdminCenter: React.FC = () => {
         )}
 
         {activeTab === 'orgs' && (
-          <div><OrganizationSwitcher language={language} /></div>
+          <div className="space-y-8">
+            <AdminOrgsPanel language={language} />
+            <OrganizationSwitcher language={language} />
+          </div>
         )}
         {activeTab === 'billing' && (
           <div><BillingDashboard language={language} /></div>

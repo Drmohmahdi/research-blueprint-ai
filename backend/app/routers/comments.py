@@ -169,10 +169,10 @@ def delete_comment(
         raise HTTPException(status_code=404, detail="Comment not found or access denied")
 
     # Deletion is narrower than viewing/resolving: the comment's own author,
-    # an edit-capable project relationship, the project owner, or a global
-    # admin — not just any member with read/comment access to the project.
+    # an edit-capable project relationship, or the project owner — not a
+    # platform operator and not just any member with read/comment access.
     is_author = comment.authorId == context.user.id
-    is_owner_or_admin = context.is_global_admin or proj.userId == context.user.id
+    is_owner_or_admin = proj.userId == context.user.id
     rel = member_relationship(db, proj, context.user.id)
     if not (is_author or is_owner_or_admin or rel in _EDIT_CAPABLE_RELATIONSHIPS):
         raise HTTPException(status_code=403, detail="Not authorized to delete this comment")

@@ -687,7 +687,7 @@ class ThesisProvider(BaseProvider):
 
     def build_base(self, db, ctx):
         query = db.query(models.ThesisRecord).filter(models.ThesisRecord.organization_id == ctx.organization.id)
-        if ctx.is_global_admin or (ctx.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}:
+        if (ctx.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}:
             return query
         assigned = select(models.ThesisSupervisionAssignment.thesis_id).where(
             models.ThesisSupervisionAssignment.organization_id == ctx.organization.id,

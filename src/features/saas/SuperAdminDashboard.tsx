@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiListAuditLogs } from '../../utils/api';
+import { apiListPlatformAuditLogs, type AdminAuditLog } from '../../utils/apiAdmin';
 import { Card } from '../../design-system/components/Card';
 import { PathPanel } from '../../design-system/components/Navigation';
 import { Terminal, Shield, User, Globe, Clock, ChevronDown, ChevronUp } from 'lucide-react';
@@ -9,17 +9,21 @@ interface SuperAdminDashboardProps {
 }
 
 export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ language }) => {
-  const [logs, setLogs] = useState<any[]>([]);
+  const [logs, setLogs] = useState<AdminAuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const [actionFilter, setActionFilter] = useState('');
+  const [error, setError] = useState('');
 
   const loadLogs = async () => {
     setLoading(true);
+    setError('');
     try {
-      const list = await apiListAuditLogs();
-      if (list) setLogs(list);
-    } catch (e) {
-      console.error("Failed to load audit logs", e);
+      const list = await apiListPlatformAuditLogs({ action: actionFilter.trim() || undefined });
+      if (!list) setError(language === 'ar' ? 'تعذر تحميل سجل المنصة.' : 'Could not load the platform audit trail.');
+      setLogs(list || []);
+    } catch {
+      setError(language === 'ar' ? 'تعذر تحميل سجل المنصة.' : 'Could not load the platform audit trail.');
     } finally {
       setLoading(false);
     }
@@ -53,11 +57,25 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ langua
               {language === 'ar' ? 'سجل الرقابة الأمنية والعمليات (Audit Logs)' : 'Security Audit Trail & Logs'}
             </h3>
             <p className="text-caption text-[var(--ds-text-muted)] font-semibold mt-1 m-0">
-              {language === 'ar' ? 'مراقبة فورية لجميع التعديلات والوصول لبيانات المشاريع الاستخبارية.' : 'Real-time telemetry tracking compliance updates and access logs.'}
+              {language === 'ar' ? 'سجل عمليات المنصة بالكامل (إعدادات، حسابات، طلبات تواصل)، وليس مؤسسة واحدة فقط.' : 'Platform-wide operations (settings, accounts, leads), not a single organization.'}
             </p>
           </div>
         </div>
       </PathPanel>
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="search"
+          value={actionFilter}
+          onChange={(event) => setActionFilter(event.target.value)}
+          placeholder={language === 'ar' ? 'تصفية بالإجراء' : 'Filter by action'}
+          className="flex-1 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-xl px-3.5 py-2.5 text-xs text-ink"
+        />
+        <button type="button" onClick={() => void loadLogs()} className="text-caption font-bold text-action cursor-pointer bg-transparent border-none">
+          {language === 'ar' ? 'تحديث' : 'Refresh'}
+        </button>
+      </div>
+      {error && <p role="alert" className="text-caption font-bold text-[var(--ds-danger)] m-0">{error}</p>}
 
       {/* Logs Table */}
       <Card className="border-[var(--ds-border-subtle)] rounded-2xl overflow-hidden bg-[var(--ds-surface-primary)]">
@@ -95,19 +113,19 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ langua
                         <td className="px-6 py-4">
                           <span className="inline-flex items-center gap-1.5">
                             <User size={13} className="text-[var(--ds-text-muted)] shrink-0" />
-                            <span>{log.username || 'System / Guest'}</span>
+                            <span>{log.username || log.user_id || 'System'}</span>
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           <span className="inline-flex items-center gap-1.5">
                             <Globe size={13} className="text-[var(--ds-text-muted)] shrink-0" />
-                            <span>{log.ip_address || '127.0.0.1'}</span>
+                            <span>{log.ip_address || '—'}</span>
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           <span className="inline-flex items-center gap-1.5">
                             <Clock size={13} className="text-[var(--ds-text-muted)] shrink-0" />
-                            <span>{new Date(log.created_at).toLocaleString()}</span>
+                            <span>{log.timestamp ? new Date(log.timestamp).toLocaleString() : '—'}</span>
                           </span>
                         </td>
                         <td className="px-6 py-4 text-center">
@@ -125,7 +143,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({ langua
                         <tr className="bg-[var(--ds-surface-secondary)]/50">
                           <td colSpan={5} className="px-6 py-4">
                             <div className="p-4 bg-canvas text-success rounded-2xl border border-subtle text-caption font-mono leading-relaxed overflow-x-auto max-h-[200px] no-scrollbar">
-                              <pre className="m-0 whitespace-pre-wrap">{JSON.stringify(log.details || {}, null, 2)}</pre>
+                              <pre className="m-0 whitespace-pre-wrap">{typeof log.details === 'string' ? log.details : JSON.stringify(log.details || {}, null, 2)}</pre>
                             </div>
                           </td>
                         </tr>

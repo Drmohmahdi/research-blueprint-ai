@@ -1044,7 +1044,7 @@ def project_access(db: Session, project_id: str, context) -> models.ResearchProj
     ).first()
     if not project:
         return None
-    if context.is_global_admin or project.userId == context.user.id:
+    if project.userId == context.user.id:
         return project
     member = db.query(models.ResearchProjectMember).filter(
         models.ResearchProjectMember.project_id == project.id,
@@ -1066,7 +1066,7 @@ def member_relationship(db: Session, project: models.ResearchProject, user_id: s
 
 
 def can_edit_section(db: Session, project: models.ResearchProject, context, section: str | None) -> bool:
-    if context.is_global_admin or project.userId == context.user.id:
+    if project.userId == context.user.id:
         return True
     rel = member_relationship(db, project, context.user.id)
     if rel in {"PI", "CO_RESEARCHER", "DATA_ANALYST"}:

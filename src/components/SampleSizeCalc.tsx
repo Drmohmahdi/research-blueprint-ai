@@ -149,7 +149,7 @@ export const SampleSizeCalc: React.FC = () => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="bg-[var(--ds-navy)] text-white border border-white/10 p-2.5 rounded-xl shadow-lg text-[10px] font-bold" dir="ltr">
+        <div className="bg-[var(--ds-navy)] text-white border border-white/10 p-2.5 rounded-xl shadow-lg text-caption font-bold" dir="ltr">
           <p className="m-0">
             {language === 'ar' ? `N: ${data.n}` : `Sample Size (N): ${data.n}`}
           </p>
@@ -190,13 +190,13 @@ export const SampleSizeCalc: React.FC = () => {
             <h3 className="text-h3 text-[var(--ds-text-primary)] m-0">
               {language === 'ar' ? 'معايير حجم العينة' : 'Sample Size Criteria'}
             </h3>
-            <p className="text-[10px] text-[var(--ds-text-muted)] font-medium m-0">
+            <p className="text-caption text-[var(--ds-text-muted)] font-medium m-0">
               {language === 'ar' ? 'حدد المعايير الإحصائية لحساب العينة المقبولة علمياً.' : 'Set statistical parameters for sample calculation.'}
             </p>
           </div>
 
           <div className="flex flex-col gap-1.5 pt-2 border-t border-[var(--ds-border-subtle)]">
-            <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'testType')}</label>
+            <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'testType')}</label>
             <select
               value={testType}
               onChange={(e) => setTestType(e.target.value)}
@@ -213,7 +213,7 @@ export const SampleSizeCalc: React.FC = () => {
           {/* Alpha & Power */}
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'significanceLevel')}</label>
+              <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'significanceLevel')}</label>
               <input
                 type="number"
                 min="0.001"
@@ -229,7 +229,7 @@ export const SampleSizeCalc: React.FC = () => {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">
+              <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">
                 {testType === 'descriptive_survey' ? (language === 'ar' ? 'المجتمع المتاح' : 'Population') : getTranslation(language, 'statisticalPower')}
               </label>
               {testType === 'descriptive_survey' ? (
@@ -274,7 +274,7 @@ export const SampleSizeCalc: React.FC = () => {
           {/* Effect Size & Presets */}
           {testType !== 'descriptive_survey' && (
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'effectSize')}</label>
+              <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'effectSize')}</label>
               <input
                 type="number"
                 min="0.01"
@@ -304,7 +304,7 @@ export const SampleSizeCalc: React.FC = () => {
 
           {/* Attrition expected */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'attritionExpected')}</label>
+            <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{getTranslation(language, 'attritionExpected')}</label>
             <input
               type="number"
               min="0"
@@ -326,25 +326,25 @@ export const SampleSizeCalc: React.FC = () => {
           <div className="bg-[var(--ds-surface-primary)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
             <div className="space-y-4">
               <div className="space-y-1">
-                <span className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider block">
+                <span className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider block">
                   {getTranslation(language, 'recommendedSample')}
                 </span>
                 <span className="text-4xl font-black text-ink ds-numeric block">
                   {result.recommended}
                 </span>
-                <span className="text-[9px] text-[var(--ds-text-muted)] font-semibold block">
+                <span className="text-caption text-[var(--ds-text-muted)] font-semibold block">
                   {language === 'ar' ? 'الحد الأدنى المقبول إحصائياً' : 'Minimum statistically accepted N'}
                 </span>
               </div>
 
               <div className="space-y-1">
-                <span className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider block">
+                <span className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider block">
                   {getTranslation(language, 'adjustedSample')}
                 </span>
                 <span className="text-3xl font-black text-success ds-numeric block">
                   {result.adjusted}
                 </span>
-                <span className="text-[9px] text-[var(--ds-text-muted)] font-semibold block">
+                <span className="text-caption text-[var(--ds-text-muted)] font-semibold block">
                   {language === 'ar' ? `تشمل إضافة نسبة فقد متوقعة (${attrition}%)` : `Includes expected attrition rate (${attrition}%)`}
                 </span>
               </div>
@@ -410,7 +410,7 @@ export const SampleSizeCalc: React.FC = () => {
             <div className="bg-[var(--ds-surface-primary)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center gap-1.5">
                 <TrendingUp size={14} className="text-path-data" />
-                <h4 className="text-h4 text-[10px] text-[var(--ds-text-secondary)] uppercase m-0">
+                <h4 className="text-caption text-[var(--ds-text-secondary)] uppercase m-0">
                   {getTranslation(language, 'powerCurve')}
                 </h4>
               </div>
@@ -459,7 +459,7 @@ export const SampleSizeCalc: React.FC = () => {
           {/* Sensitivity Analysis Card */}
           {testType !== 'descriptive_survey' && (
             <div className="bg-[var(--ds-surface-primary)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 shadow-sm space-y-4">
-              <h4 className="text-h4 text-[10px] text-[var(--ds-text-secondary)] uppercase m-0">
+              <h4 className="text-caption text-[var(--ds-text-secondary)] uppercase m-0">
                 {language === 'ar' ? 'تحليل الحساسية للمتغيرات الدخيلة' : 'Sensitivity & Confounder Analysis'}
               </h4>
               <p className="text-caption text-[var(--ds-text-secondary)] m-0">
@@ -474,7 +474,7 @@ export const SampleSizeCalc: React.FC = () => {
                 <span className="font-mono font-black text-ink ds-numeric">
                   d &gt; {(effectSize * 0.7).toFixed(2)}
                 </span>
-                <p className="mt-1 mb-0 text-[10px] text-[var(--ds-text-muted)] leading-relaxed font-medium">
+                <p className="mt-1 mb-0 text-caption text-[var(--ds-text-muted)] leading-relaxed font-medium">
                   {language === 'ar'
                     ? `إذا كان للمتغير الدخيل أثر أكبر من ${(effectSize * 0.7).toFixed(2)}، فقد يفقد برنامجك دلالته الإحصائية. يُوصى بالتحكم بمتغير ${activeProject?.variables.find(v => v.type === 'control')?.nameAr || 'التحصيل القبلي'} لزيادة قوة الدراسة.`
                     : `If an unmeasured confounder has an effect size larger than ${(effectSize * 0.7).toFixed(2)}, your findings may lose significance. Controlling for ${activeProject?.variables.find(v => v.type === 'control')?.nameEn || 'prior performance'} is recommended.`}

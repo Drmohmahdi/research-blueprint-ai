@@ -159,7 +159,7 @@ def list_journals(db: Session = Depends(get_db), ctx: TenantContext = Depends(ge
 
 @router.post("/journals", status_code=201)
 def add_journal(body: JournalCreate, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
-    if (ctx.role or "").upper() not in {"OWNER", "ORGANIZATION_ADMIN"} and not ctx.is_global_admin: raise HTTPException(403, "Journal catalog administration is not permitted")
+    if (ctx.role or "").upper() not in {"OWNER", "ORGANIZATION_ADMIN"}: raise HTTPException(403, "Journal catalog administration is not permitted")
     issn, eissn = canonical_issn(body.issn), canonical_issn(body.eissn)
     key = issn or eissn or "title:" + " ".join(body.title.lower().split())
     existing = db.query(models.PublicationJournal).filter(models.PublicationJournal.canonical_key == key).first()
@@ -354,7 +354,7 @@ def confirm_author(asset_id: str, version_id: str, authorship_id: str, body: Aut
         models.PublicationManuscriptAuthorship.id == authorship_id,
         models.PublicationManuscriptAuthorship.manuscript_version_id == version.id).first()
     if not row: raise HTTPException(404, "Authorship record not found")
-    if row.user_id != ctx.user.id and asset.owner_user_id != ctx.user.id and not ctx.is_global_admin:
+    if row.user_id != ctx.user.id and asset.owner_user_id != ctx.user.id:
         raise HTTPException(403, "Only the author themselves (or the manuscript owner) may confirm authorship")
     row.confirmed_at = now() if body.confirmed else None
     row.updated_at = now()
@@ -398,7 +398,7 @@ GUIDELINE_TEMPLATES = {
 
 @router.post("/reporting-guidelines/seed")
 def seed_guidelines(db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
-    if (ctx.role or "").upper() not in {"OWNER", "ORGANIZATION_ADMIN"} and not ctx.is_global_admin:
+    if (ctx.role or "").upper() not in {"OWNER", "ORGANIZATION_ADMIN"}:
         raise HTTPException(403, "Guideline administration is not permitted")
     created = []
     for name, items in GUIDELINE_TEMPLATES.items():
@@ -550,7 +550,7 @@ def record_acceptance(asset_id: str, body: AcceptanceCreate, db: Session = Depen
 @router.get("/organization/operations")
 def publication_operations(db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
     role = (ctx.role or "").upper()
-    if role not in {"OWNER", "ORGANIZATION_ADMIN"} and not ctx.is_global_admin:
+    if role not in {"OWNER", "ORGANIZATION_ADMIN"}:
         raise HTTPException(403, "Publication operations require an organization administrator role")
     assets = db.query(models.ScholarlyAsset).filter(
         models.ScholarlyAsset.organization_id == ctx.organization.id,

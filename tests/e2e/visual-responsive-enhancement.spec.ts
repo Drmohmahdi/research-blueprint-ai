@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { login } from './helpers';
 
 const viewports = [
   { name: 'small-mobile', width: 320, height: 720 },
@@ -27,6 +28,34 @@ test.describe('@responsive visual enhancement pass', () => {
       }
     });
   }
+
+  test('analysis labs stay readable without overflow at phone and desktop', async ({ page }) => {
+    await login(page);
+    const labRoutes = [
+      '/app/research/study-design/sample',
+      '/app/research/simulation/lab',
+      '/app/research/simulation/predictor',
+    ] as const;
+    for (const viewport of [
+      { name: 'phone', width: 375, height: 812 },
+      { name: 'desktop', width: 1440, height: 900 },
+    ] as const) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      for (const route of labRoutes) {
+        await page.goto(route, { waitUntil: 'domcontentloaded' });
+        await expect(page.locator('#main-content'), `${viewport.name} ${route}`).toBeVisible();
+        await expect.poll(async () => page.evaluate(() =>
+          document.documentElement.scrollWidth <= window.innerWidth + 1,
+        ).catch(() => false), {
+          message: `${viewport.name} ${route} must not overflow`,
+        }).toBe(true);
+        await expect(
+          page.locator('#main-content').getByRole('heading').first(),
+          `${viewport.name} ${route}`,
+        ).toBeVisible();
+      }
+    }
+  });
 
   test('small-mobile public chrome uses a drawer instead of overflowing links', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });

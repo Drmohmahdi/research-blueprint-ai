@@ -15,6 +15,7 @@ from app.services.billing import (
     calculate_invoice_amounts,
     format_currency,
     InvoiceService,
+    EntitlementService,
     ensure_plans_and_pricing_seeded,
     ensure_organization_subscription
 )
@@ -605,3 +606,515 @@ def test_no_pci_card_data_or_secrets_in_responses():
     assert res_inv.status_code == 200
     text_inv = res_inv.text
     assert "cvv" not in text_inv.lower()
+
+
+def test_immediate_cancel_downgrades_to_free():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_cancel_free", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    db.close()
+
+    subscribed = client.post(
+        "/api/organizations/billing/subscribe",
+        json={"plan_code": "STARTER"},
+        headers=headers,
+    )
+    assert subscribed.status_code == 200
+
+    canceled = client.post("/api/billing/cancel", json={"immediately": True}, headers=headers)
+    assert canceled.status_code == 200
+
+    db = SessionLocal()
+    try:
+        sub = db.query(models.Subscription).filter(models.Subscription.organization_id == org_id).first()
+        plan = db.query(models.Plan).filter(models.Plan.id == sub.plan_id).first()
+        assert plan.code == "FREE"
+        assert sub.status == "ACTIVE"
+        assert sub.cancel_at_period_end is False
+    finally:
+        db.close()
+
+
+def test_subscribe_from_free_starts_trial():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_trial_start", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    db.close()
+
+    subscribed = client.post(
+        "/api/organizations/billing/subscribe",
+        json={"plan_code": "STARTER"},
+        headers=headers,
+    )
+    assert subscribed.status_code == 200
+    assert subscribed.json()["status"] == "TRIALING"
+
+    current = client.get("/api/billing/subscription", headers=headers)
+    assert current.status_code == 200
+    body = current.json()
+    assert body["plan_code"] == "STARTER"
+    assert body["status"] == "TRIALING"
+    assert body["trial_ends_at"]
+
+    db = SessionLocal()
+    try:
+        sub = db.query(models.Subscription).filter(models.Subscription.organization_id == org_id).first()
+        assert sub.status == "TRIALING"
+        assert sub.trial_ends_at
+    finally:
+        db.close()
+
+
+def test_used_trial_does_not_restart_after_downgrade():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_trial_once", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    db.close()
+
+    first = client.post(
+        "/api/organizations/billing/subscribe",
+        json={"plan_code": "STARTER"},
+        headers=headers,
+    )
+    assert first.status_code == 200
+    assert first.json()["status"] == "TRIALING"
+
+    canceled = client.post("/api/billing/cancel", json={"immediately": True}, headers=headers)
+    assert canceled.status_code == 200
+
+    second = client.post(
+        "/api/organizations/billing/subscribe",
+        json={"plan_code": "STARTER"},
+        headers=headers,
+    )
+    assert second.status_code == 200
+    assert second.json()["status"] == "ACTIVE"
+
+    db = SessionLocal()
+    try:
+        sub = db.query(models.Subscription).filter(models.Subscription.organization_id == org_id).first()
+        assert sub.status == "ACTIVE"
+        plan = db.query(models.Plan).filter(models.Plan.id == sub.plan_id).first()
+        assert plan.code == "STARTER"
+    finally:
+        db.close()
+
+
+def test_period_end_cancel_downgrades_on_next_request():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_period_end", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    db.close()
+
+    subscribed = client.post(
+        "/api/organizations/billing/subscribe",
+        json={"plan_code": "STARTER"},
+        headers=headers,
+    )
+    assert subscribed.status_code == 200
+
+    scheduled = client.post("/api/billing/cancel", json={"immediately": False}, headers=headers)
+    assert scheduled.status_code == 200
+
+    db = SessionLocal()
+    try:
+        sub = db.query(models.Subscription).filter(models.Subscription.organization_id == org_id).first()
+        assert sub.cancel_at_period_end is True
+        plan = db.query(models.Plan).filter(models.Plan.id == sub.plan_id).first()
+        assert plan.code == "STARTER"
+        sub.current_period_end = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)).isoformat()
+        db.commit()
+    finally:
+        db.close()
+
+    current = client.get("/api/billing/subscription", headers=headers)
+    assert current.status_code == 200
+    body = current.json()
+    assert body["plan_code"] == "FREE"
+    assert body["cancel_at_period_end"] is False
+
+
+def test_expired_trial_downgrades_on_next_request():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_trial_end", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    starter = db.query(models.Plan).filter(models.Plan.code == "STARTER").first()
+    sub = db.query(models.Subscription).filter(models.Subscription.organization_id == org_id).first()
+    past = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=2)).isoformat()
+    sub.plan_id = starter.id
+    sub.status = "TRIALING"
+    sub.trial_ends_at = past
+    sub.current_period_end = past
+    db.commit()
+    db.close()
+
+    current = client.get("/api/billing/subscription", headers=headers)
+    assert current.status_code == 200
+    assert current.json()["plan_code"] == "FREE"
+
+
+def test_billing_usage_counts_recorded_ai_tokens_and_prediction_runs():
+    db = SessionLocal()
+    owner, org = create_test_tenant(db, "usr_bill_usage_align", "OWNER")
+    headers = get_auth_headers(owner.username, org.id)
+    org_id = org.id
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    db.add(models.UsageEvent(
+        id=f"use_{secrets.token_hex(4)}",
+        organization_id=org_id,
+        user_id=owner.id,
+        event_type="AI_TOKENS",
+        quantity=120.0,
+        unit="count",
+        occurred_at=now,
+        billing_period=period,
+    ))
+    db.add(models.UsageEvent(
+        id=f"use_{secrets.token_hex(4)}",
+        organization_id=org_id,
+        user_id=owner.id,
+        event_type="PREDICTION_RUNS",
+        quantity=3.0,
+        unit="count",
+        occurred_at=now,
+        billing_period=period,
+    ))
+    db.add(models.UsageEvent(
+        id=f"use_{secrets.token_hex(4)}",
+        organization_id=org_id,
+        user_id=owner.id,
+        event_type="REPORT_EXPORT",
+        quantity=2.0,
+        unit="count",
+        occurred_at=now,
+        billing_period=period,
+    ))
+    db.commit()
+    db.close()
+
+    usage = client.get("/api/organizations/billing", headers=headers)
+    assert usage.status_code == 200
+    body = usage.json()["usage"]
+    assert body["ai_tokens"] == 120
+    assert body["prediction_runs"] == 3
+    assert body["reports"] == 2
+    assert usage.json()["quota"]["max_reports_monthly"] == 5
+
+
+def test_child_org_billing_usage_includes_subscription_owner_family():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_family", "OWNER")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    child = models.Organization(
+        id=f"org_child_{secrets.token_hex(3)}",
+        name="كلية تابعة",
+        slug=f"child-{secrets.token_hex(3)}",
+        organization_type="COLLEGE",
+        status="ACTIVE",
+        owner_user_id=owner.id,
+        parent_id=parent.id,
+        hierarchy_level=1,
+        default_language="ar",
+        data_region="sa",
+        created_at=now,
+    )
+    db.add(child)
+    db.add(models.OrganizationMembership(
+        id=f"mbr_child_{secrets.token_hex(3)}",
+        organization_id=child.id,
+        user_id=owner.id,
+        role="OWNER",
+        status="ACTIVE",
+        created_at=now,
+    ))
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+    db.add(models.UsageEvent(
+        id=f"use_{secrets.token_hex(4)}",
+        organization_id=parent.id,
+        user_id=owner.id,
+        event_type="AI_TOKENS",
+        quantity=80.0,
+        unit="count",
+        occurred_at=now,
+        billing_period=period,
+    ))
+    db.commit()
+    child_id = child.id
+    username = owner.username
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    usage = client.get("/api/organizations/billing", headers=headers)
+    assert usage.status_code == 200
+    assert usage.json()["usage"]["ai_tokens"] == 80
+
+
+def test_child_org_shares_parent_project_quota():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_proj_family", "OWNER")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    for i in range(3):
+        db.add(models.ResearchProject(
+            id=f"proj_fam_{secrets.token_hex(3)}_{i}",
+            userId=owner.id,
+            organizationId=parent.id,
+            titleAr=f"مشروع {i}",
+            titleEn=f"Project {i}",
+            studyDesign="CROSS_SECTIONAL",
+            sampleSettings={"marginOfError": 0.05},
+        ))
+    child = models.Organization(
+        id=f"org_child_proj_{secrets.token_hex(3)}",
+        name="كلية الحصص",
+        slug=f"child-proj-{secrets.token_hex(3)}",
+        organization_type="COLLEGE",
+        status="ACTIVE",
+        owner_user_id=owner.id,
+        parent_id=parent.id,
+        hierarchy_level=1,
+        default_language="ar",
+        data_region="sa",
+        created_at=now,
+    )
+    db.add(child)
+    db.add(models.OrganizationMembership(
+        id=f"mbr_child_proj_{secrets.token_hex(3)}",
+        organization_id=child.id,
+        user_id=owner.id,
+        role="OWNER",
+        status="ACTIVE",
+        created_at=now,
+    ))
+    child_id = child.id
+    username = owner.username
+    db.commit()
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    created = client.post("/api/projects", json={
+        "titleAr": "مشروع الكلية",
+        "titleEn": "College Project",
+        "studyDesign": "CROSS_SECTIONAL",
+        "variables": [],
+        "questions": [],
+        "hypotheses": [],
+        "sampleSettings": {"marginOfError": 0.05},
+    }, headers=headers)
+    assert created.status_code == 403
+    assert "PLAN_LIMIT_REACHED" in created.json()["detail"]
+
+
+def _create_child_college(db: Session, owner, parent, slug_prefix: str):
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    child = models.Organization(
+        id=f"org_child_{secrets.token_hex(3)}",
+        name="كلية تابعة",
+        slug=f"{slug_prefix}-{secrets.token_hex(3)}",
+        organization_type="COLLEGE",
+        status="ACTIVE",
+        owner_user_id=owner.id,
+        parent_id=parent.id,
+        hierarchy_level=1,
+        default_language="ar",
+        data_region="sa",
+        created_at=now,
+    )
+    db.add(child)
+    db.add(models.OrganizationMembership(
+        id=f"mbr_child_{secrets.token_hex(3)}",
+        organization_id=child.id,
+        user_id=owner.id,
+        role="OWNER",
+        status="ACTIVE",
+        created_at=now,
+    ))
+    db.commit()
+    db.refresh(child)
+    return child
+
+
+def test_child_org_shares_parent_report_quota():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_rep_family", "OWNER")
+    child = _create_child_college(db, owner, parent, "child-rep")
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    for _ in range(5):
+        db.add(models.UsageEvent(
+            id=f"use_{secrets.token_hex(4)}",
+            organization_id=parent.id,
+            user_id=owner.id,
+            event_type="REPORT_EXPORT",
+            quantity=1.0,
+            unit="count",
+            occurred_at=now,
+            billing_period=period,
+        ))
+    child_id = child.id
+    username = owner.username
+    db.commit()
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    exported = client.post("/api/reports/export", json={
+        "report_type": "RESEARCH_PROJECT",
+        "source_id": "proj-missing",
+        "format": "JSON",
+        "language": "ar",
+        "audience": "RESEARCHER",
+    }, headers=headers)
+    assert exported.status_code == 403
+    assert "PLAN_LIMIT_REACHED" in exported.json()["detail"]
+
+
+def test_child_org_shares_parent_member_quota():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_mbr_family", "OWNER")
+    add_tenant_member(db, parent.id, "usr_bill_mbr_peer", "RESEARCHER")
+    child = _create_child_college(db, owner, parent, "child-mbr")
+    child_id = child.id
+    username = owner.username
+    db.commit()
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    invited = client.post("/api/organizations/members/invite", json={
+        "email": "new.seat@baseerah.test",
+        "role": "RESEARCHER",
+    }, headers=headers)
+    assert invited.status_code == 403
+    assert "PLAN_LIMIT_REACHED" in invited.json()["detail"]
+
+
+def test_same_user_in_parent_and_child_counts_as_one_seat():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_seat_one", "OWNER")
+    child = _create_child_college(db, owner, parent, "child-seat")
+    child_id = child.id
+    username = owner.username
+    db.commit()
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    usage = client.get("/api/organizations/billing", headers=headers)
+    assert usage.status_code == 200
+    assert usage.json()["usage"]["members"] == 1
+
+    invited = client.post("/api/organizations/members/invite", json={
+        "email": "second.seat@baseerah.test",
+        "role": "RESEARCHER",
+    }, headers=headers)
+    assert invited.status_code == 200
+
+
+def test_child_org_shares_parent_storage_quota():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_stor_family", "OWNER")
+    child = _create_child_college(db, owner, parent, "child-stor")
+    db.add(models.StorageQuotaUsage(
+        organization_id=parent.id,
+        used_bytes=100 * 1024 * 1024,
+        updated_at=datetime.datetime.now(datetime.UTC).isoformat(),
+    ))
+    child_id = child.id
+    username = owner.username
+    db.commit()
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    uploaded = client.post(
+        "/api/storage/upload",
+        headers=headers,
+        files={"file": ("college.pdf", b"%PDF-1.4\n% family\n%%EOF", "application/pdf")},
+    )
+    assert uploaded.status_code == 403
+    assert "تجاوزت المساحة المتاحة للتخزين" in uploaded.json()["detail"]
+
+
+def test_check_limit_without_count_uses_subscription_family():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_limit_fb", "OWNER")
+    datetime.datetime.now(datetime.UTC).isoformat()
+    for i in range(3):
+        db.add(models.ResearchProject(
+            id=f"proj_fb_{secrets.token_hex(3)}_{i}",
+            userId=owner.id,
+            organizationId=parent.id,
+            titleAr=f"مشروع {i}",
+            titleEn=f"Project {i}",
+            studyDesign="CROSS_SECTIONAL",
+            sampleSettings={"marginOfError": 0.05},
+        ))
+    child = _create_child_college(db, owner, parent, "child-limit-fb")
+    db.commit()
+    allowed, current, limit = EntitlementService.check_limit(db, child.id, "MAX_PROJECTS")
+    db.close()
+    assert allowed is False
+    assert current == 3
+    assert limit == 3
+
+
+def test_billing_usage_endpoint_uses_subscription_family():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_usage_api", "OWNER")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    for i in range(2):
+        db.add(models.ResearchProject(
+            id=f"proj_usage_{secrets.token_hex(3)}_{i}",
+            userId=owner.id,
+            organizationId=parent.id,
+            titleAr=f"مشروع {i}",
+            titleEn=f"Project {i}",
+            studyDesign="CROSS_SECTIONAL",
+            sampleSettings={"marginOfError": 0.05},
+        ))
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+    db.add(models.UsageEvent(
+        id=f"use_{secrets.token_hex(4)}",
+        organization_id=parent.id,
+        user_id=owner.id,
+        event_type="REPORT_EXPORT",
+        quantity=2.0,
+        unit="count",
+        occurred_at=now,
+        billing_period=period,
+    ))
+    child = _create_child_college(db, owner, parent, "child-usage-api")
+    db.commit()
+    child_id = child.id
+    username = owner.username
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    usage = client.get("/api/billing/usage", headers=headers)
+    assert usage.status_code == 200
+    body = usage.json()["usage"]
+    assert body["projects_count"] == 2
+    assert body["reports_generated_monthly"] == 2
+
+
+def test_organizations_billing_storage_uses_reserved_family_bytes():
+    db = SessionLocal()
+    owner, parent = create_test_tenant(db, "usr_bill_stor_meter", "OWNER")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    db.add(models.StorageQuotaUsage(
+        organization_id=parent.id,
+        used_bytes=15 * 1024 * 1024,
+        updated_at=now,
+    ))
+    child = _create_child_college(db, owner, parent, "child-stor-meter")
+    db.commit()
+    child_id = child.id
+    username = owner.username
+    db.close()
+
+    headers = get_auth_headers(username, child_id)
+    usage = client.get("/api/organizations/billing", headers=headers)
+    assert usage.status_code == 200
+    assert usage.json()["usage"]["storage_mb"] == 15.0

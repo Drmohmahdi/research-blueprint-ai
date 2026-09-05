@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from .. import models, schemas
-from ..services.tenant_context import get_tenant_context, TenantContext
+from ..services.tenant_context import get_subscription_family_ids, get_tenant_context, TenantContext
+from ..services.billing import EntitlementService, FeatureKey
 from ..services.sanitization import sanitize_text
 from ..services.notifications import (
     OutboxService,
@@ -152,6 +153,7 @@ def create_peer_review_case(
 ):
     now = datetime.datetime.now(datetime.UTC).isoformat()
     org_id = context.organization.id
+    EntitlementService.require_feature(db, org_id, FeatureKey.PEER_REVIEW.value)
 
     # 1. Resolve Rubric
     rubric = None
@@ -604,6 +606,15 @@ def assign_or_invite_reviewer(
 
     else:
         # EXTERNAL_REVIEWER
+        EntitlementService.require_feature(db, context.organization.id, FeatureKey.EXTERNAL_REVIEWERS.value)
+        family_ids = get_subscription_family_ids(db, context)
+        external_count = db.query(models.ReviewerAssignment).join(
+            models.PeerReviewCase, models.ReviewerAssignment.case_id == models.PeerReviewCase.id
+        ).filter(
+            models.PeerReviewCase.organization_id.in_(family_ids),
+            models.ReviewerAssignment.reviewer_type == "EXTERNAL"
+        ).count()
+        EntitlementService.require_limit(db, context.organization.id, "MAX_EXTERNAL_REVIEWS", external_count)
         if not payload.external_email:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="external_email required for external reviewer")
 

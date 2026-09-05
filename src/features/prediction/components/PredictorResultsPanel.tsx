@@ -171,7 +171,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
             <div className="text-center p-4 bg-[var(--ds-surface-secondary)] rounded-lg">
-              <span className="text-[10px] font-bold text-[var(--ds-text-muted)] uppercase block mb-1">{language === 'ar' ? 'معيار الجاهزية للنشر' : 'Readiness Index'}</span>
+              <span className="text-caption font-bold text-[var(--ds-text-muted)] uppercase block mb-1">{language === 'ar' ? 'معيار الجاهزية للنشر' : 'Readiness Index'}</span>
               <span className="text-3xl font-black text-ink ds-numeric">{getNestedForecast('readiness').score}%</span>
             </div>
             <div className="md:col-span-2 text-xs space-y-2">
@@ -202,7 +202,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start text-[var(--ds-text-secondary)] border-collapse">
             <thead>
-              <tr className="border-b border-[var(--ds-border-subtle)] text-[10px] text-[var(--ds-text-muted)] uppercase">
+              <tr className="border-b border-[var(--ds-border-subtle)] text-caption text-[var(--ds-text-muted)] uppercase">
                 <th className="py-2.5 pr-2">{language === 'ar' ? 'السيناريو' : 'Scenario'}</th>
                 <th className="py-2">{language === 'ar' ? 'الأثر المتوقع (d)' : 'Effect size'}</th>
                 <th className="py-2">{language === 'ar' ? 'القوة الإحصائية' : 'Power'}</th>
@@ -223,7 +223,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
                   <td className="py-3 font-bold text-success ds-numeric">{(sc.expectedPower * 100).toFixed(0)}%</td>
                   <td className="py-3 font-mono text-ink ds-numeric">{sc.pValue.toFixed(3)}</td>
                   <td className="py-3 text-ink ds-numeric">{(sc.retained * 100).toFixed(0)}% / {(sc.attrition * 100).toFixed(0)}%</td>
-                  <td className="py-3 font-mono text-[10px] text-ink ds-numeric">
+                  <td className="py-3 font-mono text-caption text-ink ds-numeric">
                     [{sc.predictionIntervalLower !== undefined ? sc.predictionIntervalLower.toFixed(2) : sc.pi_lower !== undefined ? sc.pi_lower.toFixed(2) : '0.00'}, {sc.predictionIntervalUpper !== undefined ? sc.predictionIntervalUpper.toFixed(2) : sc.pi_upper !== undefined ? sc.pi_upper.toFixed(2) : '0.00'}]
                   </td>
                 </tr>
@@ -249,7 +249,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
                 <div className="space-y-1 text-xs">
                   <h5 className="font-bold text-[var(--ds-text-primary)] m-0">{rec.title}</h5>
                   <p className="text-[11px] text-[var(--ds-text-secondary)] m-0 leading-relaxed">{rec.rationale}</p>
-                  <div className="flex gap-4 pt-1.5 text-[9px] text-[var(--ds-text-muted)] font-semibold">
+                  <div className="flex gap-4 pt-1.5 text-caption text-[var(--ds-text-muted)] font-semibold">
                     <span>{language === 'ar' ? 'المؤشر المتأثر:' : 'Metric Affected:'} {rec.affectedMetric}</span>
                     <span>•</span>
                     <span>{language === 'ar' ? 'مصدر الدليل:' : 'Evidence Source:'} {rec.evidenceSource}</span>
@@ -269,11 +269,11 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
         </h3>
 
         <div className="p-4 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-lg space-y-4 text-xs">
-          <span className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'إدخال نتائج القياس الفعلي للدراسة:' : 'Input observed outcome metrics:'}</span>
+          <span className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'إدخال نتائج القياس الفعلي للدراسة:' : 'Input observed outcome metrics:'}</span>
           
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div>
-              <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'حجم الأثر المرصود (d)' : 'Observed Effect Size (d)'}</label>
+              <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'حجم الأثر المرصود (d)' : 'Observed Effect Size (d)'}</label>
               <input
                 type="number"
                 step="0.01"
@@ -283,7 +283,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
               />
             </div>
             <div>
-              <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'متوسط قياس التجريبية' : 'Observed Treatment Mean'}</label>
+              <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'متوسط قياس التجريبية' : 'Observed Treatment Mean'}</label>
               <input
                 type="number"
                 step="0.1"
@@ -293,7 +293,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
               />
             </div>
             <div>
-              <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'متوسط قياس الضابطة' : 'Observed Control Mean'}</label>
+              <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'متوسط قياس الضابطة' : 'Observed Control Mean'}</label>
               <input
                 type="number"
                 step="0.1"
@@ -303,7 +303,7 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
               />
             </div>
             <div>
-              <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'معدل فقدان العينة الفعلي' : 'Observed Attrition Rate'}</label>
+              <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'معدل فقدان العينة الفعلي' : 'Observed Attrition Rate'}</label>
               <input
                 type="number"
                 step="0.01"
@@ -333,13 +333,13 @@ export const PredictorResultsPanel: React.FC<PredictorResultsPanelProps> = ({ en
             <div key={idx} className="p-4 border border-[var(--ds-border-subtle)] rounded-lg text-xs space-y-2">
               <div className="flex justify-between items-center font-bold">
                 <span className="text-[var(--ds-text-primary)]">{c.observedDatasetName}</span>
-                <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${c.metrics.isWithinInterval ? 'bg-[var(--ds-success-soft)] text-[var(--ds-success)]' : 'bg-[var(--ds-danger-soft)] text-[var(--ds-danger)]'}`}>
+                <span className={`px-2.5 py-1 rounded-full text-caption font-extrabold ${c.metrics.isWithinInterval ? 'bg-[var(--ds-success-soft)] text-[var(--ds-success)]' : 'bg-[var(--ds-danger-soft)] text-[var(--ds-danger)]'}`}>
                   {c.metrics.isWithinInterval 
                     ? (language === 'ar' ? 'متوافق مع فاصل التنبؤ' : 'Within Prediction Interval') 
                     : (language === 'ar' ? 'خارج النطاق المتوقع' : 'Outside Prediction Interval')}
                 </span>
               </div>
-              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 text-[10px] text-[var(--ds-text-secondary)] pt-1.5 border-t border-[var(--ds-border-subtle)]">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 text-caption text-[var(--ds-text-secondary)] pt-1.5 border-t border-[var(--ds-border-subtle)]">
                 <div>
                   <span>{language === 'ar' ? 'المتوقع:' : 'Predicted:'}</span>{' '}
                   <span className="font-bold text-ink ds-numeric font-mono">{c.metrics.predictedEffectSize.toFixed(2)}</span>

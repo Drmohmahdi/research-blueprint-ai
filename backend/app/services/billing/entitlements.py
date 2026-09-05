@@ -150,28 +150,47 @@ class EntitlementService:
             return True, current_count or 0, -1
 
         if current_count is None:
-            # Query current count from authoritative database tables
-            if "project" in bare:
-                current_count = db.query(models.ResearchProject).filter(
-                    models.ResearchProject.organizationId == organization_id
-                ).count()
-            elif "member" in bare:
-                current_count = db.query(models.OrganizationMembership).filter(
-                    models.OrganizationMembership.organization_id == organization_id,
-                    models.OrganizationMembership.status == "ACTIVE"
-                ).count()
-            elif "external_review" in bare:
-                current_count = db.query(models.ReviewerAssignment).join(
-                    models.PeerReviewCase, models.ReviewerAssignment.case_id == models.PeerReviewCase.id
-                ).filter(
-                    models.PeerReviewCase.organization_id == organization_id,
-                    models.ReviewerAssignment.reviewer_type == "EXTERNAL"
-                ).count()
-            else:
-                current_count = 0
+            current_count = cls._family_usage_count(db, organization_id, bare)
 
         is_allowed = (int(current_count) < int(limit_val))
         return is_allowed, int(current_count), int(limit_val)
+
+    @classmethod
+    def _subscription_family_ids(cls, db: Session, organization_id: str) -> list:
+        from ..tenant_context import get_organization_family_ids
+        root = organization_id
+        sub, _plan = cls.get_organization_subscription_and_plan(db, organization_id)
+        if sub:
+            root = sub.organization_id
+        return get_organization_family_ids(db, root)
+
+    @classmethod
+    def _family_usage_count(cls, db: Session, organization_id: str, bare: str) -> int:
+        from sqlalchemy import func
+        from ..tenant_context import count_family_active_seats
+        family_ids = cls._subscription_family_ids(db, organization_id)
+        if "project" in bare:
+            return db.query(models.ResearchProject).filter(
+                models.ResearchProject.organizationId.in_(family_ids)
+            ).count()
+        if "member" in bare:
+            return count_family_active_seats(db, family_ids)
+        if "external_review" in bare:
+            return db.query(models.ReviewerAssignment).join(
+                models.PeerReviewCase, models.ReviewerAssignment.case_id == models.PeerReviewCase.id
+            ).filter(
+                models.PeerReviewCase.organization_id.in_(family_ids),
+                models.ReviewerAssignment.reviewer_type == "EXTERNAL"
+            ).count()
+        if "report" in bare:
+            import datetime
+            period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+            return int(db.query(func.coalesce(func.sum(models.UsageEvent.quantity), 0)).filter(
+                models.UsageEvent.organization_id.in_(family_ids),
+                models.UsageEvent.event_type == "REPORT_EXPORT",
+                models.UsageEvent.billing_period == period,
+            ).scalar() or 0)
+        return 0
 
     @classmethod
     def require_limit(

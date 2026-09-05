@@ -69,6 +69,18 @@ def _is_site_gate_exempt(path: str) -> bool:
     return path in SITE_GATE_EXEMPT_PATHS or path.startswith(SITE_GATE_EXEMPT_PREFIXES)
 
 
+MAINTENANCE_EXEMPT_PATHS = {
+    "/health", "/ready", "/readiness",
+    "/api/site-gate/status", "/api/site-gate/verify",
+    "/api/auth/login", "/api/auth/logout", "/api/auth/me",
+}
+MAINTENANCE_EXEMPT_PREFIXES = ("/api/admin", "/api/billing/webhooks")
+
+
+def _is_maintenance_exempt(path: str) -> bool:
+    return path in MAINTENANCE_EXEMPT_PATHS or path.startswith(MAINTENANCE_EXEMPT_PREFIXES)
+
+
 @app.middleware("http")
 async def operational_middleware(request: Request, call_next):
     incoming_request_id = request.headers.get("X-Request-ID", "")
@@ -92,8 +104,18 @@ async def operational_middleware(request: Request, call_next):
         status_code = 401
     else:
         try:
-            response = await call_next(request)
-            status_code = response.status_code
+            path = request.url.path
+            if (
+                request.method != "OPTIONS"
+                and path.startswith("/api/")
+                and not _is_maintenance_exempt(path)
+                and admin.is_platform_maintenance_mode()
+            ):
+                response = JSONResponse(status_code=503, content={"detail": "MAINTENANCE"})
+                status_code = 503
+            else:
+                response = await call_next(request)
+                status_code = response.status_code
         except Exception as exc:
             log_event(
                 logging.ERROR,

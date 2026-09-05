@@ -15,6 +15,21 @@ from ..models import User, Organization, OrganizationMembership, Subscription, P
 GLOBAL_ADMIN_ROLES = {"SYSTEMADMIN", "ADMIN", "SUPERADMIN", "DEVELOPER"}
 
 
+def get_subscription_family_ids(db: Session, context: "TenantContext") -> list[str]:
+    """Organizations that share the active subscription (owner + descendants)."""
+    return get_organization_family_ids(db, context.subscription_owner_id)
+
+
+def count_family_active_seats(db: Session, family_ids: list[str]) -> int:
+    """Unique people with an ACTIVE membership anywhere in the billing family."""
+    if not family_ids:
+        return 0
+    return int(db.query(func.count(func.distinct(OrganizationMembership.user_id))).filter(
+        OrganizationMembership.organization_id.in_(family_ids),
+        OrganizationMembership.status == "ACTIVE",
+    ).scalar() or 0)
+
+
 def get_organization_family_ids(db: Session, root_org_id: str) -> list[str]:
     family = [root_org_id]
     queue = [root_org_id]
@@ -174,7 +189,7 @@ def get_tenant_context(
     while curr_org:
         subscription = db.query(Subscription).filter(
             Subscription.organization_id == curr_org.id,
-            Subscription.status == "ACTIVE"
+            Subscription.status.in_(["ACTIVE", "TRIALING"])
         ).first()
         if subscription:
             subscription_owner_id = curr_org.id
@@ -201,6 +216,9 @@ def get_tenant_context(
         db.commit()
         db.refresh(subscription)
         subscription_owner_id = org.id
+
+    from .billing.lifecycle import apply_due_subscription_transitions
+    apply_due_subscription_transitions(db, subscription)
 
     plan = db.query(Plan).filter(Plan.id == subscription.plan_id).first()
     if not plan:

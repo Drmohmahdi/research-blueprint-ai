@@ -75,7 +75,7 @@ const DesignSystemShowcase = import.meta.env.DEV
 // SaaS imports
 const OrganizationSwitcher      = lazy(() => import('../features/saas/OrganizationSwitcher').then(m => ({ default: m.OrganizationSwitcher })));
 const BillingDashboard          = lazy(() => import('../features/saas/BillingDashboard').then(m => ({ default: m.BillingDashboard })));
-const SuperAdminDashboard        = lazy(() => import('../features/saas/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
+const OrganizationAuditPanel     = lazy(() => import('../features/saas/OrganizationAuditPanel').then(m => ({ default: m.OrganizationAuditPanel })));
 const NewStudyDesignWorkspace   = lazy(() => import('../features/saas/NewStudyDesignWorkspace').then(m => ({ default: m.NewStudyDesignWorkspace })));
 const ResearchDesignCommandCenter = lazy(() => import('../features/research-design/ResearchDesignCommandCenter').then(m => ({ default: m.ResearchDesignCommandCenter })));
 const ResearchOfficeOperations    = lazy(() => import('../features/research-design/ResearchOfficeOperations').then(m => ({ default: m.ResearchOfficeOperations })));
@@ -203,7 +203,7 @@ export const AppRouter: React.FC = () => {
       {/* SaaS & Administration */}
       <Route path={ROUTES.WORKSPACES}       element={<SafeRoute><OrganizationSwitcher language={language} /></SafeRoute>} />
       <Route path={ROUTES.BILLING}          element={<SafeRoute><PermissionGuard permission="billing.view"><BillingDashboard language={language} /></PermissionGuard></SafeRoute>} />
-      <Route path={ROUTES.AUDIT_LOGS}       element={<SafeRoute><PermissionGuard permission="audit.view"><SuperAdminDashboard language={language} /></PermissionGuard></SafeRoute>} />
+      <Route path={ROUTES.AUDIT_LOGS}       element={<SafeRoute><PermissionGuard permission="audit.view"><OrganizationAuditPanel language={language} /></PermissionGuard></SafeRoute>} />
       <Route path={ROUTES.ADMIN_CENTER} element={
         <SafeRoute>
           <AdminGuard>

@@ -47,10 +47,10 @@ def require_project_write(project: models.ResearchProject, context: TenantContex
     # generic ORGANIZATION_ADMIN/SUPERVISOR organization-role membership does
     # not imply lifecycle-record authority over a project the caller has no
     # relationship to — a resource-scoped ResearchProjectMember relationship
-    # (or genuine ownership, or platform admin) is required, matching
+    # (or genuine ownership) is required, matching
     # research_design.py's own can_edit_section()/project_access() for this
     # exact resource, which this router previously diverged from.
-    if context.is_global_admin or project.userId == context.user.id:
+    if project.userId == context.user.id:
         return
     member = db.query(models.ResearchProjectMember).filter(
         models.ResearchProjectMember.project_id == project.id,

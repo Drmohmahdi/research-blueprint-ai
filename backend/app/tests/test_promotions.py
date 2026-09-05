@@ -63,19 +63,19 @@ def create_test_tenant(db, username: str, org_id: str, role: str = "RESEARCHER",
         )
         db.add(membership)
 
-    plan = db.query(Plan).filter(Plan.id == "pln-free").first()
+    plan = db.query(Plan).filter((Plan.id == "pln-pro") | (Plan.code == "PROFESSIONAL")).first()
     if not plan:
         plan = Plan(
-            id="pln-free",
-            code="FREE",
-            name="Free Plan",
-            name_ar="الخطة المجانية",
-            name_en="Free Plan",
+            id="pln-pro",
+            code="PROFESSIONAL",
+            name="Academic Suite",
+            name_ar="الباقة الأكاديمية",
+            name_en="Academic Suite",
             billing_interval="MONTHLY",
             price=0,
             price_minor_units=0,
             currency="SAR",
-            features_json={},
+            features_json={"PROMOTION_ENGINE": True, "PEER_REVIEW": True, "EXPORT_PDF": True},
             limits_json={"max_projects": 100},
             created_at="2026-08-22T00:00:00Z"
         )
@@ -86,7 +86,7 @@ def create_test_tenant(db, username: str, org_id: str, role: str = "RESEARCHER",
         sub = Subscription(
             id=f"sub-{org_id}",
             organization_id=org.id,
-            plan_id="pln-free",
+            plan_id=plan.id,
             status="ACTIVE",
             provider="MOCK",
             current_period_start="2026-08-22T00:00:00Z",

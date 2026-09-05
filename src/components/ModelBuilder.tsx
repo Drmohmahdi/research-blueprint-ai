@@ -266,7 +266,7 @@ const deleteEdge = (id: string) => {
         <form onSubmit={handleAddEdge} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
           {/* From */}
           <div className="flex flex-col">
-            <label className="text-[10px] font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
+            <label className="text-caption font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
               {language === 'ar' ? 'من المتغير (المستقل)' : 'From (IV)'}
             </label>
             <select
@@ -283,7 +283,7 @@ const deleteEdge = (id: string) => {
 
           {/* To */}
           <div className="flex flex-col">
-            <label className="text-[10px] font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
+            <label className="text-caption font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
               {language === 'ar' ? 'إلى المتغير (التابع)' : 'To (DV)'}
             </label>
             <select
@@ -300,7 +300,7 @@ const deleteEdge = (id: string) => {
 
           {/* Mediator/Moderator variable (only relevant when relation type requires one) */}
           <div className="flex flex-col">
-            <label className="text-[10px] font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
+            <label className="text-caption font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
               {edgeType === 'moderating'
                 ? (language === 'ar' ? 'المتغير المعدِّل' : 'Moderator Variable')
                 : (language === 'ar' ? 'المتغير الوسيط' : 'Mediator Variable')}
@@ -322,7 +322,7 @@ const deleteEdge = (id: string) => {
 
           {/* Relation type */}
           <div className="flex flex-col">
-            <label className="text-[10px] font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
+            <label className="text-caption font-bold text-[var(--ds-text-muted)] mb-1 uppercase tracking-wider">
               {language === 'ar' ? 'نوع العلاقة' : 'Relation Type'}
             </label>
             <select
@@ -408,7 +408,7 @@ const deleteEdge = (id: string) => {
               style={{ left: node.x, top: node.y }}
               className={`absolute w-36 h-[60px] border-2 rounded-lg flex flex-col justify-center items-center px-2 py-1 select-none shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md transition-shadow z-10 ${getVariableTypeColor(variable.type)}`}
             >
-              <span className="text-[9px] uppercase font-black tracking-wider opacity-60">
+              <span className="text-caption uppercase font-black tracking-wider opacity-60">
                 {variable.type}
               </span>
               <span className="text-xs font-bold text-[var(--ds-text-primary)] text-center truncate w-full mt-0.5">
@@ -442,7 +442,7 @@ const deleteEdge = (id: string) => {
                 className="flex justify-between items-center p-3 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-lg text-xs font-semibold text-[var(--ds-text-secondary)]"
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="bg-action text-on-action w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px]">
+                  <span className="bg-action text-on-action w-5 h-5 rounded-full flex items-center justify-center font-bold text-caption">
                     {e.hypothesisCode}
                   </span>
                   <span className="truncate max-w-[60px]">{getVariableLabel(nodes.find(n => n.id === e.fromNodeId)?.variableId || '')}</span>

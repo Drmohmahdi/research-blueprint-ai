@@ -774,9 +774,13 @@ def test_platform_admin_cannot_import_into_others_project(domain):
     p_headers = login(platform_admin.username, d.org.id)
     upload = client.post("/api/storage/upload", files={"file": ("t.csv", b"x,y\n1,2\n", "text/csv")},
                          data={"projectId": d.proj.id}, headers=p_headers)
-    assert upload.status_code == 200, upload.text
+    assert upload.status_code in {403, 404}
+    # Even a file not attached to the project cannot be imported into it.
+    own_upload = client.post("/api/storage/upload", files={"file": ("t2.csv", b"x,y\n1,2\n", "text/csv")},
+                             headers=p_headers)
+    assert own_upload.status_code == 200, own_upload.text
     imp = client.post("/api/research-data/datasets", json={
-        "project_id": d.proj.id, "uploaded_file_id": upload.json()["id"],
+        "project_id": d.proj.id, "uploaded_file_id": own_upload.json()["id"],
         "name": "Platform import", "source_type": "CSV",
     }, headers=p_headers)
     assert imp.status_code == 403  # platform operator cannot import into academic projects

@@ -146,10 +146,10 @@ export const SimulationLab: React.FC = () => {
               <Sliders size={16} className="text-[var(--ds-primary)]" />
               <span>{language === 'ar' ? 'معلمات المحاكاة' : 'Simulation Parameters'}</span>
             </h3>
-            <p className="text-[10px] text-[var(--ds-text-muted)] font-medium m-0">
+            <p className="text-caption text-[var(--ds-text-muted)] font-medium m-0">
               {language === 'ar' ? 'اسحب المنزلق لتجربة فرضيات ودراسة سيناريوهات الأثر.' : 'Drag the sliders to test hypotheses and simulate outcomes.'}
             </p>
-            <p className="text-[10px] text-[var(--ds-warning)] font-bold m-0" role="note">
+            <p className="text-caption text-[var(--ds-warning)] font-bold m-0" role="note">
               {sampleSizeNotice}
             </p>
           </div>
@@ -158,7 +158,7 @@ export const SimulationLab: React.FC = () => {
             {/* Pre-Mean Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex justify-between items-baseline">
-                <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'متوسط القبلي' : 'Pre-Mean'}</label>
+                <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'متوسط القبلي' : 'Pre-Mean'}</label>
                 <span className={valueClass}>{preMean}</span>
               </div>
               <input
@@ -174,7 +174,7 @@ export const SimulationLab: React.FC = () => {
             {/* Pre-SD Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex justify-between items-baseline">
-                <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'الانحراف المعياري' : 'Pre-SD'}</label>
+                <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'الانحراف المعياري' : 'Pre-SD'}</label>
                 <span className={valueClass}>{preSd}</span>
               </div>
               <input
@@ -189,7 +189,7 @@ export const SimulationLab: React.FC = () => {
 
             {/* Gain Model Select */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'نموذج التحسن' : 'Gain Model'}</label>
+              <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'نموذج التحسن' : 'Gain Model'}</label>
               <select
                 value={gainType}
                 onChange={(e) => setGainType(e.target.value as any)}
@@ -204,7 +204,7 @@ export const SimulationLab: React.FC = () => {
             {/* Gain Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex justify-between items-baseline">
-                <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">
+                <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">
                   {gainType === 'relative' ? (language === 'ar' ? 'نسبة التحسن (%)' : 'Gain (%)') : (language === 'ar' ? 'قيمة التحسن' : 'Gain Points')}
                 </label>
                 <span className={valueClass}>
@@ -224,7 +224,7 @@ export const SimulationLab: React.FC = () => {
             {/* Fidelity Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex justify-between items-baseline">
-                <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'سلامة تطبيق التدخل (%)' : 'Fidelity (%)'}</label>
+                <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'سلامة تطبيق التدخل (%)' : 'Fidelity (%)'}</label>
                 <span className={valueClass}>{fidelity}%</span>
               </div>
               <input
@@ -240,7 +240,7 @@ export const SimulationLab: React.FC = () => {
             {/* Attrition Slider */}
             <div className="flex flex-col gap-1">
               <div className="flex justify-between items-baseline">
-                <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'الفقد المتوقع (%)' : 'Attrition (%)'}</label>
+                <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'الفقد المتوقع (%)' : 'Attrition (%)'}</label>
                 <span className={valueClass}>{attrition}%</span>
               </div>
               <input
@@ -255,7 +255,7 @@ export const SimulationLab: React.FC = () => {
 
             {/* Random Seed */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'البذرة العشوائية (Seed)' : 'Random Seed'}</label>
+              <label className="text-caption font-black text-[var(--ds-text-secondary)] uppercase tracking-wider">{language === 'ar' ? 'البذرة العشوائية (Seed)' : 'Random Seed'}</label>
               <input
                 type="number"
                 value={seed}
@@ -292,41 +292,41 @@ export const SimulationLab: React.FC = () => {
                     <Sparkles size={16} className="text-[var(--ds-primary)]" />
                     <span>{language === 'ar' ? 'ملخص مخرجات محاكاة مونت كارلو' : 'Monte Carlo Simulation Summary'}</span>
                   </h4>
-                  <span className="text-[9px] font-black bg-[var(--ds-data-teal-soft)] text-[var(--ds-data-teal)] border border-[var(--ds-data-teal)]/20 px-2 py-0.5 rounded">
+                  <span className="text-caption font-black bg-[var(--ds-data-teal-soft)] text-[var(--ds-data-teal)] border border-[var(--ds-data-teal)]/20 px-2 py-0.5 rounded">
                     SIMULATED_SYNTHETIC_DATA
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'متوسط التجريبية البعدي' : 'Post Mean (TR)'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'متوسط التجريبية البعدي' : 'Post Mean (TR)'}</span>
                     <span className="text-base font-black text-ink ds-numeric">{result.summary.postMeanTreatment}</span>
                   </div>
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'متوسط الضابطة البعدي' : 'Post Mean (CON)'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'متوسط الضابطة البعدي' : 'Post Mean (CON)'}</span>
                     <span className="text-base font-black text-ink ds-numeric">{result.summary.postMeanControl}</span>
                   </div>
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'حجم الأثر الناتج (d)' : 'Simulated Cohen\'s d'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'حجم الأثر الناتج (d)' : 'Simulated Cohen\'s d'}</span>
                     <span className="text-base font-black text-ink ds-numeric">{result.summary.cohensD}</span>
                   </div>
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'القوة الإحصائية المحققة' : 'Simulated Power'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'القوة الإحصائية المحققة' : 'Simulated Power'}</span>
                     <span className="text-base font-black text-success ds-numeric">{(result.summary.statisticalPower * 100).toFixed(0)}%</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'الفقد الناتج (تسرب)' : 'Attrition Count'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'الفقد الناتج (تسرب)' : 'Attrition Count'}</span>
                     <span className="text-xs font-black text-danger ds-numeric">{result.summary.attritionCount} {language === 'ar' ? 'طلاب' : 'students'}</span>
                   </div>
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'احتمال الدلالة (p-value)' : 'Simulated p-value'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'احتمال الدلالة (p-value)' : 'Simulated p-value'}</span>
                     <span className="text-xs font-black text-ink ds-numeric" dir="ltr">{result.summary.pValue}</span>
                   </div>
                   <div className="p-3.5 bg-[var(--ds-surface-secondary)] rounded-xl space-y-1 col-span-2">
-                    <span className="text-[10px] text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'مؤشر أولي لقابلية النشر' : 'Preliminary Publication Indicator'}</span>
+                    <span className="text-caption text-[var(--ds-text-muted)] font-bold uppercase tracking-wider block">{language === 'ar' ? 'مؤشر أولي لقابلية النشر' : 'Preliminary Publication Indicator'}</span>
                     <span className="text-xs font-black text-[var(--ds-text-primary)]">
                       {publicationIndicator}
                     </span>
@@ -338,7 +338,7 @@ export const SimulationLab: React.FC = () => {
               <div className="bg-[var(--ds-surface-primary)] border border-[var(--ds-border-subtle)] rounded-lg p-5 shadow-sm space-y-4">
                 <div className="flex items-center gap-1.5 pb-2 border-b border-[var(--ds-border-subtle)]">
                   <TrendingUp size={14} className="text-[var(--ds-primary)]" />
-                  <h4 className="text-h4 text-[10px] text-[var(--ds-text-secondary)] uppercase m-0">
+                  <h4 className="text-caption text-[var(--ds-text-secondary)] uppercase m-0">
                     {language === 'ar' ? 'المقارنة الإحصائية للمجموعات (قبل التدخل وبعده)' : 'Statistical Group Comparison (Pre vs Post)'}
                   </h4>
                 </div>
@@ -384,7 +384,7 @@ export const SimulationLab: React.FC = () => {
                         <tr key={row.studentId} className="hover:bg-surface-subtle/60 transition-colors">
                           <td className="p-2.5 font-mono">{row.studentId}</td>
                           <td className="p-2.5">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${row.group === 'treatment' ? 'bg-[var(--ds-primary-soft)] text-[var(--ds-primary)]' : 'bg-[var(--ds-surface-secondary)] text-[var(--ds-text-secondary)]'}`}>
+                            <span className={`px-2 py-0.5 rounded text-caption font-bold ${row.group === 'treatment' ? 'bg-[var(--ds-primary-soft)] text-[var(--ds-primary)]' : 'bg-[var(--ds-surface-secondary)] text-[var(--ds-text-secondary)]'}`}>
                               {row.group}
                             </span>
                           </td>
@@ -401,7 +401,7 @@ export const SimulationLab: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex justify-between items-center text-[10px] text-[var(--ds-text-muted)] mt-2">
+                <div className="flex justify-between items-center text-caption text-[var(--ds-text-muted)] mt-2">
                   <span>{language === 'ar' ? 'معروض أول 10 صفوف من العينة' : 'Showing first 10 rows of dataset'}</span>
                   <span>[ التصنيف: SIMULATED_SYNTHETIC_DATA ]</span>
                 </div>

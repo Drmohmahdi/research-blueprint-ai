@@ -86,6 +86,9 @@ def test_organization_provisioning_and_switching(client):
     }, headers=headers_a)
     assert res_create.status_code == 200
     team_org_id = res_create.json()["id"]
+    billing = client.get("/api/organizations/billing", headers={**headers_a, "X-Organization-ID": team_org_id})
+    assert billing.status_code == 200
+    assert billing.json()["quota"]["plan_code"] == "FREE"
     
     # 6. List orgs again, should be 2
     res_list2 = client.get("/api/organizations", headers=headers_a)

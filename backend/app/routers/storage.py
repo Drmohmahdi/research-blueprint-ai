@@ -9,7 +9,12 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import UploadedFile, AuditLog
-from ..services.tenant_context import get_tenant_context, TenantContext, record_usage_event
+from ..services.tenant_context import (
+    get_tenant_context,
+    TenantContext,
+    record_usage_event,
+    get_subscription_family_ids,
+)
 from ..services.storage import (
     get_storage_provider,
     StorageProvider,
@@ -89,16 +94,22 @@ def upload_file(
     # 4. Storage Quota & Entitlement Check — Concurrency-Safe Atomic Reservation
     max_storage_mb = context.limits.get("max_storage_mb", 100)
 
+    family_ids = get_subscription_family_ids(db, context)
+    family_used = StorageQuotaService.family_used_bytes(db, family_ids)
+
     if max_storage_mb == -1:
         # Unlimited plan: no quota gate.
         quota_ok = True
     else:
         max_storage_bytes = max_storage_mb * 1024 * 1024
+        this_org_used = StorageQuotaService.family_used_bytes(db, [context.organization.id])
+        others_used = max(0, family_used - this_org_used)
+        org_ceiling = max(0, max_storage_bytes - others_used)
         quota_ok = StorageQuotaService.reserve(
             db=db,
             org_id=context.organization.id,
             additional_bytes=size_bytes,
-            max_storage_bytes=max_storage_bytes
+            max_storage_bytes=org_ceiling
         )
 
     if not quota_ok:
@@ -108,14 +119,14 @@ def upload_file(
             organizationId=context.organization.id,
             userId=context.user.id,
             action="STORAGE_QUOTA_EXCEEDED",
-            details=f"Storage quota exceeded: requested {size_bytes}B, active {StorageQuotaService.current_used_bytes(db, context.organization.id)}B, limit {max_storage_mb}MB",
+            details=f"Storage quota exceeded: requested {size_bytes}B, family {family_used}B, limit {max_storage_mb}MB",
             timestamp=datetime.datetime.now(datetime.UTC).isoformat()
         ))
         db.commit()
 
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"لقد تجاوزت المساحة المتاحة للتخزين في باقتك الحالية ({round(StorageQuotaService.current_used_bytes(db, context.organization.id) / (1024*1024), 2)}MB / {max_storage_mb}MB)"
+            detail=f"لقد تجاوزت المساحة المتاحة للتخزين في باقتك الحالية ({round(family_used / (1024*1024), 2)}MB / {max_storage_mb}MB)"
         )
 
     # 5. Persist to Storage Provider

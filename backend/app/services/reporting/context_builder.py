@@ -94,7 +94,7 @@ class ReportContextBuilder:
         thesis = db.query(models.ThesisRecord).filter(models.ThesisRecord.id == thesis_id, models.ThesisRecord.organization_id == context.organization.id).first()
         if not thesis: raise HTTPException(status_code=404, detail="Thesis not found")
         assigned = db.query(models.ThesisSupervisionAssignment).filter(models.ThesisSupervisionAssignment.thesis_id == thesis.id, models.ThesisSupervisionAssignment.user_id == context.user.id, models.ThesisSupervisionAssignment.status == "ACTIVE").first()
-        is_admin = context.is_global_admin or (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
+        is_admin = (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
         if thesis.student_user_id != context.user.id and not assigned and not is_admin: raise HTTPException(status_code=404, detail="Thesis not found")
         if audience in {ReportAudience.COMMITTEE, ReportAudience.DEAN_OFFICE, ReportAudience.EXTERNAL_AUDITOR} and not assigned and not is_admin: raise HTTPException(status_code=403, detail="Audience privilege escalation")
         from ..thesis_workflow import defense_readiness
@@ -113,7 +113,7 @@ class ReportContextBuilder:
             raise HTTPException(status_code=404, detail="Thesis not found")
         assigned = db.query(models.ThesisSupervisionAssignment).filter(models.ThesisSupervisionAssignment.thesis_id == thesis.id, models.ThesisSupervisionAssignment.user_id == context.user.id, models.ThesisSupervisionAssignment.status == "ACTIVE").first()
         committee = db.query(models.ThesisCommitteeMember).filter(models.ThesisCommitteeMember.thesis_id == thesis.id, models.ThesisCommitteeMember.user_id == context.user.id, models.ThesisCommitteeMember.appointment_status != "REPLACED").first()
-        is_admin = context.is_global_admin or (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
+        is_admin = (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
         is_student = thesis.student_user_id == context.user.id
         # Same-tenant is not enough: a user unrelated to this specific thesis
         # (not the student, not a supervisor, not a committee member, not an
@@ -149,7 +149,7 @@ class ReportContextBuilder:
     def _authorized_thesis(thesis_id, context, db, admin_only=False):
         thesis = db.query(models.ThesisRecord).filter(models.ThesisRecord.id == thesis_id, models.ThesisRecord.organization_id == context.organization.id).first()
         if not thesis: raise HTTPException(status_code=404, detail="Thesis not found")
-        is_admin = context.is_global_admin or (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
+        is_admin = (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
         if admin_only and not is_admin: raise HTTPException(status_code=404, detail="Thesis not found")
         assigned = db.query(models.ThesisSupervisionAssignment).filter(models.ThesisSupervisionAssignment.thesis_id == thesis.id, models.ThesisSupervisionAssignment.user_id == context.user.id, models.ThesisSupervisionAssignment.status == "ACTIVE").first()
         if thesis.student_user_id != context.user.id and not assigned and not is_admin: raise HTTPException(status_code=404, detail="Thesis not found")
@@ -183,7 +183,7 @@ class ReportContextBuilder:
 
     @staticmethod
     def _build_thesis_graduate_portfolio(source_id, manifest, context, db):
-        is_admin = context.is_global_admin or (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
+        is_admin = (context.role or "").upper() in {"OWNER", "ORGANIZATION_ADMIN"}
         if not is_admin: raise HTTPException(status_code=404, detail="Thesis not found")
         rows = db.query(models.ThesisRecord).filter(models.ThesisRecord.organization_id == context.organization.id).all()
         return CanonicalReportContext(manifest=manifest, title_ar="محفظة الدراسات العليا", title_en="Graduate Studies portfolio report", summary_ar="تجميع تشغيلي بلا ملاحظات سرية أو فصول غير منشورة.", summary_en="Operational aggregate without confidential notes or unpublished chapters.", metadata={"count": len(rows)}, sections=[ReportSection(key="portfolio", title_ar="المحفظة", title_en="Portfolio", tables=[ReportTable(headers_ar=["الدرجة","المرحلة","الحالة"], headers_en=["Degree","Stage","Status"], rows=[[t.degree_type, t.current_stage, t.status] for t in rows])])])

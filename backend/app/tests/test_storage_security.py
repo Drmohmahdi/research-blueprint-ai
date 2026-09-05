@@ -269,10 +269,10 @@ def test_cross_tenant_file_download_blocked(db_session: Session):
 
 
 def test_same_tenant_horizontal_file_access(db_session: Session):
-    """Same-tenant horizontal isolation: neither an unrelated colleague nor the
-    organization OWNER role can read another member's private file with no
-    explicit relationship to it — only a genuine platform-wide admin (or the
-    uploader) can. Organization role is not a substitute for a per-resource
+    """Same-tenant horizontal isolation: neither an unrelated colleague, the
+    organization OWNER role, nor a platform-wide admin can read another
+    member's private file with no explicit relationship to it. Organization
+    role and User.role=ADMIN are not substitutes for a per-resource
     relationship (see storage.py FileAccessPolicy)."""
     t = create_test_tenant(db_session, "same_tenant", "pln-enterprise")
     headers_res_a = get_auth_headers(t["researcher"].username, t["org"].id)
@@ -318,11 +318,10 @@ def test_same_tenant_horizontal_file_access(db_session: Session):
     res_owner = client.get(f"/api/storage/files/{file_id}/download", headers=headers_owner)
     assert res_owner.status_code == 403
 
-    # A genuine platform-wide admin retains override access, with headers intact.
+    # Platform-wide admin is also denied — operators manage the platform,
+    # they do not inherit academic file bytes.
     res_admin = client.get(f"/api/storage/files/{file_id}/download", headers=headers_platform_admin)
-    assert res_admin.status_code == 200
-    assert res_admin.headers.get("X-Content-Type-Options") == "nosniff"
-    assert "attachment" in res_admin.headers.get("Content-Disposition", "")
+    assert res_admin.status_code == 403
 
 
 def test_upload_to_project_requires_explicit_relationship_not_just_org_membership(db_session: Session):

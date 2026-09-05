@@ -45,7 +45,7 @@ export const PredictorHistoryPanel: React.FC<PredictorHistoryPanelProps> = ({ en
               >
                 <div className="flex justify-between items-center">
                   <span className="truncate">{r.forecastMode.replace('_FORECAST', '')}</span>
-                  <span className="text-[9px] text-[var(--ds-text-muted)] font-mono">{r.createdAt.substring(11, 16)}</span>
+                  <span className="text-caption text-[var(--ds-text-muted)] font-mono">{r.createdAt.substring(11, 16)}</span>
                 </div>
               </button>
             ))}

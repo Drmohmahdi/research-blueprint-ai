@@ -15,6 +15,7 @@ from .entitlements import EntitlementService
 from .provider_adapter import get_payment_provider_adapter, PaymentProviderAdapter, NullPaymentProviderAdapter
 from .invoicing import InvoiceService
 from .webhook_handler import WebhookHandler
+from .lifecycle import apply_due_subscription_transitions, downgrade_subscription_to_free, should_start_trial
 
 __all__ = [
     "PlanCode",
@@ -35,5 +36,8 @@ __all__ = [
     "PaymentProviderAdapter",
     "NullPaymentProviderAdapter",
     "InvoiceService",
-    "WebhookHandler"
+    "WebhookHandler",
+    "apply_due_subscription_transitions",
+    "downgrade_subscription_to_free",
+    "should_start_trial",
 ]

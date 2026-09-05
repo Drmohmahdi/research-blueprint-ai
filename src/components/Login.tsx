@@ -20,6 +20,8 @@ import { Input } from '../design-system/components/FormControls';
 import { apiForgotPassword, apiResetPassword, apiVerifyEmail } from '../utils/api';
 import { rememberIntendedPlan } from '../marketing/funnel';
 import { PublicFooter } from '../marketing/PublicChrome';
+import { applyMarketingSeo } from '../marketing/seo';
+import { PAGE_SEO } from '../marketing/marketingContent';
 import { FUNNEL_EVENTS, track } from '../utils/analytics';
 
 const PLAN_DISPLAY_NAMES: Record<string, { ar: string; en: string }> = {
@@ -52,6 +54,7 @@ export const Login: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   useEffect(() => {
     const verify = searchParams.get('verify');
@@ -77,9 +80,13 @@ export const Login: React.FC = () => {
   }, [searchParams, language]);
 
   useEffect(() => {
-    document.title = language === 'ar'
-      ? 'دخول أو إنشاء حساب — بصيرة'
-      : 'Sign in or create an account — Baseerah';
+    const seo = PAGE_SEO['/login'];
+    applyMarketingSeo({
+      title: language === 'ar' ? seo.titleAr : seo.titleEn,
+      description: language === 'ar' ? seo.descAr : seo.descEn,
+      path: '/login',
+      lang: language,
+    });
   }, [language]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -138,6 +145,15 @@ export const Login: React.FC = () => {
           setErrorMsg(language === 'ar' ? 'رمز إعادة التعيين غير صالح أو منتهٍ.' : 'The reset token is invalid or expired.');
         }
       } else {
+        if (!acceptedTerms) {
+          setErrorMsg(
+            language === 'ar'
+              ? 'وافق على الشروط وسياسة الخصوصية قبل إنشاء الحساب.'
+              : 'Accept the Terms and Privacy Policy before creating an account.'
+          );
+          setIsLoading(false);
+          return;
+        }
         // Validate password strength on client
         if (passwordInput.length < 8 || !/[a-zA-Z]/.test(passwordInput) || !/[0-9]/.test(passwordInput)) {
           setErrorMsg(
@@ -359,7 +375,7 @@ export const Login: React.FC = () => {
             {authMode === 'register' && (
               <>
             {intendedPlan && (
-              <p className="m-0 text-[11px] font-semibold text-[var(--ds-text-secondary)] rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-secondary)] p-3">
+              <p className="m-0 text-caption font-semibold text-[var(--ds-text-secondary)] rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-secondary)] p-3">
                 {language === 'ar'
                   ? `اخترت باقة ${PLAN_DISPLAY_NAMES[intendedPlan]?.ar ?? intendedPlan}. بعد الدخول يمكنك طلب الترقية من الفوترة داخل الحساب.`
                   : `You selected the ${PLAN_DISPLAY_NAMES[intendedPlan]?.en ?? intendedPlan} plan. After sign-in you can request the upgrade from billing.`}
@@ -461,6 +477,36 @@ export const Login: React.FC = () => {
                 />
               )}
 
+              {authMode === 'register' && (
+                <label className="flex items-start gap-2.5 text-caption font-semibold text-[var(--ds-text-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    className="mt-0.5 accent-[var(--ds-primary)]"
+                  />
+                  <span>
+                    {language === 'ar' ? (
+                      <>
+                        أوافق على{' '}
+                        <Link to="/terms" className="text-[var(--ds-primary-bright)] underline">الشروط والأحكام</Link>
+                        {' '}و{' '}
+                        <Link to="/privacy" className="text-[var(--ds-primary-bright)] underline">سياسة الخصوصية</Link>
+                        . تأكيد البريد لا يمنع الدخول.
+                      </>
+                    ) : (
+                      <>
+                        I agree to the{' '}
+                        <Link to="/terms" className="text-[var(--ds-primary-bright)] underline">Terms</Link>
+                        {' '}and{' '}
+                        <Link to="/privacy" className="text-[var(--ds-primary-bright)] underline">Privacy Policy</Link>
+                        . Email confirmation does not block sign-in.
+                      </>
+                    )}
+                  </span>
+                </label>
+              )}
+
               <Button type="submit" loading={isLoading} fullWidth iconAfter={language === 'ar' ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}>
                 {authMode === 'login' ? (language === 'ar' ? 'تسجيل الدخول' : 'Sign In')
                   : authMode === 'forgot' ? (language === 'ar' ? 'طلب إعادة التعيين' : 'Request reset')
@@ -486,6 +532,7 @@ export const Login: React.FC = () => {
                   setAuthMode(authMode === 'register' || authMode === 'forgot' || authMode === 'reset' ? 'login' : 'register');
                   setErrorMsg('');
                   setSuccessMsg('');
+                  setAcceptedTerms(false);
                 }}
                 className="text-[var(--ds-primary-bright)] hover:text-[var(--ds-accent-gold-text)] hover:underline text-xs font-black bg-transparent border-none cursor-pointer"
               >

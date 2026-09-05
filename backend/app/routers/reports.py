@@ -3,11 +3,12 @@ import json
 import re
 import urllib.parse
 from fastapi import APIRouter, Depends, HTTPException, status, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from .. import models, schemas
-from ..services.tenant_context import get_tenant_context, TenantContext
+from ..services.tenant_context import get_subscription_family_ids, get_tenant_context, TenantContext, record_usage_event
 from ..services.reporting import (
     ReportType,
     ReportFormat,
@@ -63,6 +64,15 @@ def export_academic_report(
         EntitlementService.require_feature(db, context.organization.id, FeatureKey.EXPORT_DOCX.value)
     elif r_format == ReportFormat.PDF:
         EntitlementService.require_feature(db, context.organization.id, FeatureKey.EXPORT_PDF.value)
+
+    period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
+    family_ids = get_subscription_family_ids(db, context)
+    exported = int(db.query(func.coalesce(func.sum(models.UsageEvent.quantity), 0)).filter(
+        models.UsageEvent.organization_id.in_(family_ids),
+        models.UsageEvent.event_type == "REPORT_EXPORT",
+        models.UsageEvent.billing_period == period,
+    ).scalar() or 0)
+    EntitlementService.require_limit(db, context.organization.id, "MAX_REPORTS_MONTHLY", exported)
 
     try:
         r_audience = ReportAudience(req.audience.upper())
@@ -126,6 +136,7 @@ def export_academic_report(
     )
     db.add(audit)
     db.commit()
+    record_usage_event(db, context.organization.id, context.user.id, "REPORT_EXPORT")
 
     # 5. Build Safe Filename (immune to path traversal and header injection)
     date_str = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")

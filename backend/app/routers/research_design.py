@@ -293,7 +293,7 @@ def approve_protocol(project_id: str, protocol_id: str, db: Session = Depends(ge
     """Human approval of an exact protocol version (PI / authorized role)."""
     project = _authorized_project(db, project_id, context)
     relation = rd.member_relationship(db, project, context.user.id)
-    if relation not in {"OWNER", "PI"} and not context.is_global_admin:
+    if relation not in {"OWNER", "PI"}:
         raise HTTPException(403, "Only the project owner or principal investigator may approve a protocol")
     item = db.query(models.ResearchProtocol).filter(
         models.ResearchProtocol.id == protocol_id,
@@ -333,7 +333,7 @@ def project_team(project_id: str, db: Session = Depends(get_db), context: Tenant
 def add_team_member(project_id: str, payload: MemberAddRequest, db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
     project = _authorized_project(db, project_id, context)
     relation = rd.member_relationship(db, project, context.user.id)
-    if relation not in {"OWNER", "PI"} and not context.is_global_admin:
+    if relation not in {"OWNER", "PI"}:
         raise HTTPException(403, "Only the project owner or PI may assign team members")
     target = db.query(models.User).filter(models.User.id == payload.user_id).first()
     if not target:
@@ -361,7 +361,7 @@ def add_team_member(project_id: str, payload: MemberAddRequest, db: Session = De
 def remove_team_member(project_id: str, payload: MemberRemoveRequest, db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
     project = _authorized_project(db, project_id, context)
     relation = rd.member_relationship(db, project, context.user.id)
-    if relation not in {"OWNER", "PI"} and not context.is_global_admin:
+    if relation not in {"OWNER", "PI"}:
         raise HTTPException(403, "Only the project owner or PI may remove team members")
     removed = rd.remove_project_member(db, project, payload.user_id, payload.relationship)
     if not removed:
@@ -397,8 +397,8 @@ def submit_review(project_id: str, protocol_id: str, payload: ReviewSubmitReques
         models.ResearchProjectMember.relationship == "METHODOLOGY_REVIEWER",
         models.ResearchProjectMember.status == "ACTIVE",
     ).first()
-    is_owner_or_admin = project.userId == context.user.id or context.is_global_admin
-    if not member and not is_owner_or_admin:
+    is_owner = project.userId == context.user.id
+    if not member and not is_owner:
         raise HTTPException(403, "Only an assigned methodology reviewer may submit a review")
     review = db.query(models.MethodologyReview).filter(
         models.MethodologyReview.protocol_id == item.id,
@@ -441,7 +441,7 @@ def list_reviews(project_id: str, db: Session = Depends(get_db), context: Tenant
     ).order_by(models.MethodologyReview.created_at.desc()).all()
     # Privacy: findings are only exposed to the reviewer, the owner/PI, or
     # research-office holders with an explicit relationship; never to assistants.
-    can_view = project.userId == context.user.id or context.is_global_admin
+    can_view = project.userId == context.user.id
     can_view = can_view or rd.member_relationship(db, project, context.user.id) in {"PI", "METHODOLOGY_REVIEWER"}
     result = []
     for r in items:
@@ -514,7 +514,7 @@ def research_office_operations(db: Session = Depends(get_db), context: TenantCon
     confidential reviews, or unpublished protocol bodies.
     """
     role = (context.role or "").upper()
-    if role not in {"OWNER", "ORGANIZATION_ADMIN"} and not context.is_global_admin:
+    if role not in {"OWNER", "ORGANIZATION_ADMIN"}:
         raise HTTPException(403, "Research office operations require an organization administrator role")
     projects = _org_projects(db, context)
     project_rows: List[Dict[str, Any]] = []

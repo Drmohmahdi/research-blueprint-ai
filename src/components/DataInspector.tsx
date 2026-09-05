@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useProject } from '../context/ProjectContext';
 import { AlertTriangle, CheckCircle2, Database } from 'lucide-react';
 import { apiInspectData } from '../utils/api';
@@ -229,7 +229,7 @@ export const DataInspector: React.FC = () => {
                 ? (language === 'ar' ? 'نتيجة فحص للملف التجريبي' : 'Sample file inspection result')
                 : qualityLabel}
             </span>
-            <p className="text-[10px] text-[var(--ds-text-muted)] text-center m-0 leading-relaxed">
+            <p className="text-caption text-[var(--ds-text-muted)] text-center m-0 leading-relaxed">
               {language === 'ar'
                 ? 'مؤشر أولي يعتمد على الفحوص المنفذة، ولا يغني عن المراجعة المنهجية.'
                 : 'An initial indicator based on completed checks; it does not replace methodological review.'}

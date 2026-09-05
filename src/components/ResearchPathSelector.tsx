@@ -97,7 +97,8 @@ const PATH_ICON_MAP: Record<string, React.ComponentType<{ size?: number; classNa
 
 export const ResearchPathSelector: React.FC = () => {
   const navigate = useNavigate();
-  const { activeProject, language, updateProjectWorkflowProfile, createProject } = useProject();
+  const { activeProject, language, updateProjectWorkflowProfile, createProject, user } = useProject();
+  const canCreateProject = Boolean(user?.permissions?.includes('projects.create'));
   
   const [selectedPathId, setSelectedPathId] = useState<string>('NEW_STUDY_DESIGN');
   const [activeTab, setActiveTab] = useState<'all' | 'design' | 'simulation' | 'fieldwork' | 'publishing'>('all');
@@ -150,6 +151,12 @@ export const ResearchPathSelector: React.FC = () => {
   const handleStartPath = async (path: ResearchPath) => {
     setStartError('');
     setPlanLimitHit(false);
+    if (!activeProject && !canCreateProject) {
+      setStartError(language === 'ar'
+        ? 'دور المشاهدة لا يسمح بإنشاء مشروع. اطلب من مالك المؤسسة دعوتك كباحث.'
+        : 'The viewer role cannot create a project. Ask the organization owner to invite you as a researcher.');
+      return;
+    }
     setStarting(true);
     try {
       let project = activeProject;
@@ -512,9 +519,13 @@ export const ResearchPathSelector: React.FC = () => {
               <div className="pt-4 border-t border-[var(--ds-border-subtle)] space-y-2">
                 {!activeProject && (
                   <p className="text-caption text-[var(--ds-text-secondary)] font-bold m-0 text-center">
-                    {language === 'ar'
-                      ? 'لا يوجد مشروع بعد. سيُنشأ مشروع في حسابك عند اعتماد هذا المسار.'
-                      : 'No project yet. Starting this path will create a project in your account.'}
+                    {canCreateProject
+                      ? (language === 'ar'
+                        ? 'لا يوجد مشروع بعد. سيُنشأ مشروع في حسابك عند اعتماد هذا المسار.'
+                        : 'No project yet. Starting this path will create a project in your account.')
+                      : (language === 'ar'
+                        ? 'دور المشاهدة يعرض المشاريع المتاحة فقط، ولا ينشئ مشروعًا جديدًا.'
+                        : 'The viewer role can open existing projects only and cannot create a new one.')}
                   </p>
                 )}
                 {planLimitHit && <PlanLimitNotice language={language} />}
@@ -523,7 +534,7 @@ export const ResearchPathSelector: React.FC = () => {
                   onClick={() => handleStartPath(selectedPath)}
                   variant="primary"
                   className="w-full flex items-center justify-center gap-1.5 font-bold cursor-pointer"
-                  disabled={!selectedPath.available || starting}
+                  disabled={!selectedPath.available || starting || (!activeProject && !canCreateProject)}
                   loading={starting}
                 >
                   <span>

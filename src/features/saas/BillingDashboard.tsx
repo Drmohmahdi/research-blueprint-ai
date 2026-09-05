@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { apiGetBilling, apiSubscribe, apiListPlans, apiGetDownloadUrl } from '../../utils/api';
-import { CreditCard, Check, ArrowUpCircle, Download, Activity, HardDrive } from 'lucide-react';
+import { apiGetBilling, apiSubscribe, apiListPlans, apiGetDownloadUrl, apiCancelSubscription, apiReactivateSubscription } from '../../utils/api';
+import { clearIntendedPlan } from '../../marketing/funnel';
+import { CreditCard, Check, ArrowUpCircle, Download, Activity, HardDrive, Users, FileText } from 'lucide-react';
 import { Card } from '../../design-system/components/Card';
 import { Button } from '../../design-system/components/Button';
 import { PathPanel } from '../../design-system/components/Navigation';
@@ -48,12 +49,77 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
     setError('');
     setUpgrading(planCode);
     try {
-      const sub = await apiSubscribe(planCode);
+        const sub = await apiSubscribe(planCode);
       if (sub) {
-        setMessage(language === 'ar' ? 'تم تحديث اشتراكك بنجاح!' : 'Subscription upgraded successfully!');
+        clearIntendedPlan();
+        setMessage(
+          sub.status === 'TRIALING'
+            ? (language === 'ar' ? 'بدأت فترة التجربة. الاستحقاقات نشطة حتى تاريخ انتهائها.' : 'The trial has started. Entitlements stay active until it ends.')
+            : (language === 'ar' ? 'تم تحديث اشتراكك بنجاح!' : 'Subscription upgraded successfully!')
+        );
         await loadData();
       } else {
         setError(language === 'ar' ? 'لا يمكن ترقية الخطة المدفوعة دون عملية دفع موثّقة.' : 'Paid upgrades require a verified checkout session.');
+      }
+    } finally {
+      setUpgrading(null);
+    }
+  };
+
+  const handleCancelImmediately = async () => {
+    if (upgrading || !canManageBilling) return;
+    const confirmed = window.confirm(
+      language === 'ar'
+        ? 'الإلغاء الفوري يهبط المؤسسة إلى الباقة المجانية الآن. المشاريع لا تُحذف.'
+        : 'Immediate cancel downgrades this organization to Free now. Projects are not deleted.',
+    );
+    if (!confirmed) return;
+    setMessage('');
+    setError('');
+    setUpgrading('cancel-now');
+    try {
+      const result = await apiCancelSubscription(true);
+      if (result?.ok) {
+        setMessage(language === 'ar' ? 'أُلغي الاشتراك فورًا وهُبطت المؤسسة إلى المجاني.' : 'The subscription was cancelled immediately and the organization is now on Free.');
+        await loadData();
+      } else {
+        setError(language === 'ar' ? 'تعذر الإلغاء الفوري. تحقق من صلاحية الفوترة.' : 'Could not cancel immediately. Check billing permission.');
+      }
+    } finally {
+      setUpgrading(null);
+    }
+  };
+
+  const handleCancelAtPeriodEnd = async () => {
+    if (upgrading || !canManageBilling) return;
+    setMessage('');
+    setError('');
+    setUpgrading('cancel');
+    try {
+      const result = await apiCancelSubscription(false);
+      if (result?.ok) {
+        setMessage(language === 'ar' ? 'سيُلغى الاشتراك في نهاية الدورة الحالية. تبقى الاستحقاقات حتى ذلك التاريخ.' : 'The subscription will cancel at the end of the current period. Entitlements remain until then.');
+        await loadData();
+      } else {
+        setError(language === 'ar' ? 'تعذر إلغاء الاشتراك. تحقق من صلاحية الفوترة.' : 'Could not cancel the subscription. Check billing permission.');
+      }
+    } finally {
+      setUpgrading(null);
+    }
+  };
+
+  const handleReactivate = async () => {
+    if (upgrading || !canManageBilling) return;
+    setMessage('');
+    setError('');
+    setUpgrading('reactivate');
+    try {
+      const result = await apiReactivateSubscription();
+      if (result?.ok) {
+        setMessage(language === 'ar' ? 'أُعيد تفعيل التجديد.' : 'Renewal was reactivated.');
+        await loadData();
+      } else {
+        setError(language === 'ar' ? 'تعذر إعادة التفعيل.' : 'Could not reactivate the subscription.');
       }
     } finally {
       setUpgrading(null);
@@ -74,16 +140,32 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
   const activeSub = {
     status: quota.subscription_status,
     current_period_end: quota.current_period_end,
+    trial_ends_at: quota.trial_ends_at,
+    cancel_at_period_end: Boolean(quota.cancel_at_period_end),
   };
   const invoices = billing?.invoices || [];
   const limits = {
     max_projects: quota.max_projects ?? activePlan?.limits_json?.max_projects ?? 2,
+    max_members: quota.max_members ?? activePlan?.limits_json?.max_members ?? 1,
     max_storage_mb: quota.max_storage_mb ?? activePlan?.limits_json?.max_storage_mb ?? 50,
+    ai_tokens_limit: quota.ai_tokens_limit ?? activePlan?.limits_json?.ai_tokens_limit ?? 0,
+    prediction_runs_limit: quota.prediction_runs_limit ?? activePlan?.limits_json?.prediction_runs_limit ?? 0,
+    max_reports_monthly: quota.max_reports_monthly ?? activePlan?.limits_json?.max_reports_monthly ?? 0,
   };
+  const meterPct = (used: number, max: number) => (max > 0 ? Math.min((used / max) * 100, 100) : 0);
+  const meterLabel = (used: number, max: number) => (max < 0 ? `${used} / ∞` : `${used} / ${max}`);
   const projectCount = usage.projects ?? usage.projects_count ?? 0;
+  const memberCount = usage.members ?? usage.members_count ?? 0;
   const storageMb = Number(usage.storage_mb ?? 0);
-  const projectPct = Math.min((projectCount / Math.max(limits.max_projects, 1)) * 100, 100);
-  const storagePct = Math.min((storageMb / Math.max(limits.max_storage_mb, 1)) * 100, 100);
+  const aiTokens = Number(usage.ai_tokens ?? 0);
+  const predictionRuns = Number(usage.prediction_runs ?? 0);
+  const reportsCount = Number(usage.reports ?? usage.report_exports ?? 0);
+  const projectPct = meterPct(projectCount, limits.max_projects);
+  const memberPct = meterPct(memberCount, limits.max_members);
+  const storagePct = meterPct(storageMb, limits.max_storage_mb);
+  const aiPct = meterPct(aiTokens, limits.ai_tokens_limit);
+  const predictionPct = meterPct(predictionRuns, limits.prediction_runs_limit);
+  const reportsPct = meterPct(reportsCount, limits.max_reports_monthly);
 
   return (
     <div className="space-y-8">
@@ -133,8 +215,10 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
               <div>
                 <h4 className="text-h4 m-0">{activePlan ? activePlan.name : (quota.plan_name || 'Free Plan')}</h4>
                 <div className="text-caption text-[var(--ds-text-muted)] font-semibold mt-0.5">
-                  {activeSub?.status === 'ACTIVE' 
-                    ? (language === 'ar' ? 'استحقاقات الخطة نشطة' : 'Plan entitlements active') 
+                  {activeSub?.status === 'TRIALING'
+                    ? (language === 'ar' ? 'تجربة نشطة' : 'Active trial')
+                    : activeSub?.status === 'ACTIVE'
+                    ? (language === 'ar' ? 'استحقاقات الخطة نشطة' : 'Plan entitlements active')
                     : (language === 'ar' ? 'منتهي أو ملغي' : 'Expired / Cancelled')}
                 </div>
               </div>
@@ -146,14 +230,41 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
                 <span>{activePlan?.billing_interval || 'MONTHLY'}</span>
               </div>
               <div className="flex justify-between font-bold">
-                <span className="text-[var(--ds-text-muted)]">{language === 'ar' ? 'تاريخ التجديد:' : 'Renewal Date:'}</span>
-                <span>{activeSub?.current_period_end ? new Date(activeSub.current_period_end).toLocaleDateString() : 'N/A'}</span>
+                <span className="text-[var(--ds-text-muted)]">
+                  {activeSub?.status === 'TRIALING'
+                    ? (language === 'ar' ? 'تنتهي التجربة:' : 'Trial ends:')
+                    : (language === 'ar' ? 'تاريخ التجديد:' : 'Renewal Date:')}
+                </span>
+                <span>{(activeSub?.trial_ends_at || activeSub?.current_period_end) ? new Date(activeSub.trial_ends_at || activeSub.current_period_end).toLocaleDateString() : 'N/A'}</span>
               </div>
               <div className="flex justify-between font-bold">
                 <span className="text-[var(--ds-text-muted)]">{language === 'ar' ? 'القيمة:' : 'Price:'}</span>
                 <span className="text-ink ds-numeric">{activePlan?.price} {activePlan?.currency}</span>
               </div>
             </div>
+            {canManageBilling && quota.plan_code && quota.plan_code !== 'FREE' && (
+              <div className="pt-2 space-y-2">
+                {activeSub.cancel_at_period_end ? (
+                  <Button type="button" variant="outline" size="sm" loading={upgrading === 'reactivate'} onClick={handleReactivate}>
+                    {language === 'ar' ? 'إعادة تفعيل التجديد' : 'Resume renewal'}
+                  </Button>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Button type="button" variant="ghost" size="sm" loading={upgrading === 'cancel'} onClick={handleCancelAtPeriodEnd}>
+                      {language === 'ar' ? 'إلغاء في نهاية الدورة' : 'Cancel at period end'}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" loading={upgrading === 'cancel-now'} onClick={handleCancelImmediately}>
+                      {language === 'ar' ? 'إلغاء فوري إلى المجاني' : 'Cancel now to Free'}
+                    </Button>
+                  </div>
+                )}
+                <p className="text-caption text-[var(--ds-text-muted)] m-0">
+                  {language === 'ar'
+                    ? 'الإلغاء لا يحذف المشاريع. الإلغاء الفوري يهبط إلى المجاني فورًا.'
+                    : 'Cancellation does not delete projects. Immediate cancel downgrades to Free now.'}
+                </p>
+              </div>
+            )}
           </div>
         </Card>
 
@@ -162,6 +273,11 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
           <span className="text-caption font-black text-[var(--ds-text-muted)] uppercase tracking-widest block mb-4">
             {language === 'ar' ? 'استهلاك الحصص والحدود' : 'Entitlements & Usage Limits'}
           </span>
+          <p className="text-caption text-[var(--ds-text-muted)] m-0 mb-4">
+            {language === 'ar'
+              ? 'تُحسب الحصص على مالك الاشتراك وكل المؤسسات التابعة. المقاعد بعدد الأشخاص لا بعدد العضويات.'
+              : 'Quotas cover the subscription owner and every child organization. Seats count unique people, not membership rows.'}
+          </p>
           <div className="space-y-6">
             {/* Projects meter */}
             <div className="space-y-2">
@@ -170,12 +286,28 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
                   <Activity size={14} className="text-[var(--ds-primary)]" />
                   <span>{language === 'ar' ? 'عدد المشاريع البحثية' : 'Research Projects'}</span>
                 </span>
-                <span>{projectCount} / {limits.max_projects}</span>
+                <span className="ds-numeric">{meterLabel(projectCount, limits.max_projects)}</span>
               </div>
               <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-[var(--ds-primary)] rounded-full ds-transition"
                   style={{ width: `${projectPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-[var(--ds-text-secondary)]">
+                  <Users size={14} className="text-[var(--ds-primary)]" />
+                  <span>{language === 'ar' ? 'مقاعد الأعضاء' : 'Member seats'}</span>
+                </span>
+                <span className="ds-numeric">{meterLabel(memberCount, limits.max_members)}</span>
+              </div>
+              <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[var(--ds-primary)] rounded-full ds-transition"
+                  style={{ width: `${memberPct}%` }}
                 />
               </div>
             </div>
@@ -187,7 +319,7 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
                   <HardDrive size={14} className="text-[var(--ds-primary)]" />
                   <span>{language === 'ar' ? 'مساحة ملفات المستندات' : 'Document File Storage'}</span>
                 </span>
-                <span>{storageMb.toFixed(2)} MB / {limits.max_storage_mb} MB</span>
+                <span className="ds-numeric">{limits.max_storage_mb < 0 ? `${storageMb.toFixed(2)} / ∞` : `${storageMb.toFixed(2)} / ${limits.max_storage_mb}`} MB</span>
               </div>
               <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
                 <div 
@@ -196,6 +328,54 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
                 />
               </div>
             </div>
+
+            {limits.ai_tokens_limit !== 0 && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-[var(--ds-text-secondary)]">
+                    <Activity size={14} className="text-[var(--ds-primary)]" />
+                    <span>{language === 'ar' ? 'رموز الذكاء الاصطناعي' : 'AI tokens'}</span>
+                  </span>
+                    <span className="ds-numeric">{meterLabel(aiTokens, limits.ai_tokens_limit)}</span>
+                </div>
+                <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--ds-primary)] rounded-full ds-transition"
+                    style={{ width: `${aiPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {limits.prediction_runs_limit !== 0 && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-[var(--ds-text-secondary)]">
+                    <Activity size={14} className="text-[var(--ds-primary)]" />
+                    <span>{language === 'ar' ? 'تشغيلات التنبؤ' : 'Prediction runs'}</span>
+                  </span>
+                  <span className="ds-numeric">{meterLabel(predictionRuns, limits.prediction_runs_limit)}</span>
+                </div>
+                <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
+                  <div className="h-full bg-[var(--ds-primary)] rounded-full ds-transition" style={{ width: `${predictionPct}%` }} />
+                </div>
+              </div>
+            )}
+
+            {limits.max_reports_monthly !== 0 && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-[var(--ds-text-secondary)]">
+                    <FileText size={14} className="text-[var(--ds-primary)]" />
+                    <span>{language === 'ar' ? 'تقارير هذا الشهر' : 'Reports this month'}</span>
+                  </span>
+                  <span className="ds-numeric">{meterLabel(reportsCount, limits.max_reports_monthly)}</span>
+                </div>
+                <div className="h-2.5 w-full bg-[var(--ds-surface-secondary)] rounded-full overflow-hidden">
+                  <div className="h-full bg-[var(--ds-primary)] rounded-full ds-transition" style={{ width: `${reportsPct}%` }} />
+                </div>
+              </div>
+            )}
           </div>
         </Card>
       </div>
@@ -237,6 +417,11 @@ export const BillingDashboard: React.FC<BillingDashboardProps> = ({ language }) 
                     <span className="text-2xl font-black text-ink ds-numeric">{plan.price}</span>
                     <span className="text-xs font-bold text-[var(--ds-text-muted)]">{plan.currency} / {plan.billing_interval}</span>
                   </div>
+                  {Number(plan.trial_days || 0) > 0 && (
+                    <p className="text-caption text-[var(--ds-text-muted)] m-0">
+                      {language === 'ar' ? `${plan.trial_days} يوم تجربة من المجاني` : `${plan.trial_days}-day trial from Free`}
+                    </p>
+                  )}
 
                   {/* Limit specifics */}
                   <div className="space-y-2.5 border-t border-[var(--ds-border-subtle)] pt-4 text-xs font-bold">

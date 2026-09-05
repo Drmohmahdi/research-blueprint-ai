@@ -210,6 +210,11 @@ def test_global_admin_updates_settings_and_feature_flags():
     assert row is not None
     db2.close()
 
+    reset = client.put("/api/admin/settings", json={
+        "settings": {"platform.maintenance_mode": False}
+    }, headers=headers)
+    assert reset.status_code == 200
+
 
 def test_global_admin_rejects_unknown_settings():
     db = SessionLocal()
@@ -252,3 +257,234 @@ def test_admin_update_audited():
         "settings": {"platform.title_en": "Baseerah v3 Admin"}
     }, headers=headers)
     assert res.status_code == 200
+    from app.models import AuditLog
+    db2 = SessionLocal()
+    logged = db2.query(AuditLog).filter(AuditLog.action == "UPDATE_PLATFORM_SETTINGS").count()
+    db2.close()
+    assert logged >= 1
+
+
+def test_admin_can_list_users_and_audit_logs():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    _admin, org = create_test_tenant(
+        db, f"adm_users_{suffix}", f"org-adm-users-{suffix}",
+        role="RESEARCHER", user_role="SystemAdmin"
+    )
+    create_test_tenant(db, f"res_users_{suffix}", f"org-res-users-{suffix}", role="RESEARCHER")
+    org_id = org.id
+    db.close()
+    admin_headers = get_auth_headers(f"adm_users_{suffix}", org_id)
+    researcher_headers = get_auth_headers(f"res_users_{suffix}", f"org-res-users-{suffix}")
+
+    denied = client.get("/api/admin/users", headers=researcher_headers)
+    assert denied.status_code == 403
+
+    users = client.get("/api/admin/users", headers=admin_headers)
+    assert users.status_code == 200
+    body = users.json()
+    assert isinstance(body, list)
+    assert any(row["username"] == f"res_users_{suffix}" for row in body)
+    assert all("hashed_password" not in row for row in body)
+
+    logs = client.get("/api/admin/audit-logs", headers=admin_headers)
+    assert logs.status_code == 200
+    assert isinstance(logs.json(), list)
+
+    filtered = client.get("/api/admin/leads", params={"status": "NEW"}, headers=admin_headers)
+    assert filtered.status_code == 200
+
+
+def test_maintenance_mode_blocks_non_admin_api():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    _admin, admin_org = create_test_tenant(
+        db, f"adm_maint_{suffix}", f"org-adm-maint-{suffix}",
+        role="RESEARCHER", user_role="SystemAdmin"
+    )
+    _res, res_org = create_test_tenant(db, f"res_maint_{suffix}", f"org-res-maint-{suffix}")
+    admin_org_id = admin_org.id
+    res_org_id = res_org.id
+    db.close()
+    admin_headers = get_auth_headers(f"adm_maint_{suffix}", admin_org_id)
+    researcher_headers = get_auth_headers(f"res_maint_{suffix}", res_org_id)
+
+    on = client.put("/api/admin/settings", json={
+        "settings": {"platform.maintenance_mode": True}
+    }, headers=admin_headers)
+    assert on.status_code == 200
+
+    blocked = client.get("/api/organizations", headers=researcher_headers)
+    assert blocked.status_code == 503
+    assert blocked.json()["detail"] == "MAINTENANCE"
+
+    still_admin = client.get("/api/admin/settings", headers=admin_headers)
+    assert still_admin.status_code == 200
+
+    off = client.put("/api/admin/settings", json={
+        "settings": {"platform.maintenance_mode": False}
+    }, headers=admin_headers)
+    assert off.status_code == 200
+    restored = client.get("/api/organizations", headers=researcher_headers)
+    assert restored.status_code == 200
+
+
+def test_admin_can_list_and_suspend_organizations():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    _admin, admin_org = create_test_tenant(
+        db, f"adm_orgs_{suffix}", f"org-adm-orgs-{suffix}",
+        role="RESEARCHER", user_role="SystemAdmin"
+    )
+    _res, res_org = create_test_tenant(db, f"res_orgs_{suffix}", f"org-res-orgs-{suffix}")
+    admin_org_id = admin_org.id
+    res_org_id = res_org.id
+    db.close()
+    admin_headers = get_auth_headers(f"adm_orgs_{suffix}", admin_org_id)
+    researcher_headers = get_auth_headers(f"res_orgs_{suffix}", res_org_id)
+
+    denied = client.get("/api/admin/organizations", headers=researcher_headers)
+    assert denied.status_code == 403
+
+    listed = client.get("/api/admin/organizations", headers=admin_headers)
+    assert listed.status_code == 200
+    body = listed.json()
+    assert any(row["id"] == res_org_id for row in body)
+    assert all("hashed_password" not in row for row in body)
+
+    own = client.patch(
+        f"/api/admin/organizations/{admin_org_id}/status",
+        json={"status": "SUSPENDED"},
+        headers=admin_headers,
+    )
+    assert own.status_code == 400
+
+    suspended = client.patch(
+        f"/api/admin/organizations/{res_org_id}/status",
+        json={"status": "SUSPENDED"},
+        headers=admin_headers,
+    )
+    assert suspended.status_code == 200
+    blocked = client.get("/api/organizations/active", headers=researcher_headers)
+    assert blocked.status_code == 403
+
+    restored = client.patch(
+        f"/api/admin/organizations/{res_org_id}/status",
+        json={"status": "ACTIVE"},
+        headers=admin_headers,
+    )
+    assert restored.status_code == 200
+    ok = client.get("/api/organizations/active", headers=researcher_headers)
+    assert ok.status_code == 200
+
+
+def test_admin_can_change_another_organization_plan():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    _admin, admin_org = create_test_tenant(
+        db, f"adm_plan_{suffix}", f"org-adm-plan-{suffix}",
+        role="RESEARCHER", user_role="SystemAdmin"
+    )
+    _res, res_org = create_test_tenant(db, f"res_plan_{suffix}", f"org-res-plan-{suffix}")
+    admin_org_id = admin_org.id
+    res_org_id = res_org.id
+    db.close()
+    admin_headers = get_auth_headers(f"adm_plan_{suffix}", admin_org_id)
+    researcher_headers = get_auth_headers(f"res_plan_{suffix}", res_org_id)
+
+    denied = client.post(
+        f"/api/admin/organizations/{res_org_id}/plan",
+        json={"plan_code": "STARTER"},
+        headers=researcher_headers,
+    )
+    assert denied.status_code == 403
+
+    own = client.post(
+        f"/api/admin/organizations/{admin_org_id}/plan",
+        json={"plan_code": "STARTER"},
+        headers=admin_headers,
+    )
+    assert own.status_code == 400
+
+    changed = client.post(
+        f"/api/admin/organizations/{res_org_id}/plan",
+        json={"plan_code": "STARTER", "billing_interval": "MONTHLY"},
+        headers=admin_headers,
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["plan_code"] == "STARTER"
+
+    detail = client.get(f"/api/admin/organizations/{res_org_id}", headers=admin_headers)
+    assert detail.status_code == 200
+    assert detail.json()["plan_code"] == "STARTER"
+
+
+def test_admin_account_360_and_revoke_sessions():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    _admin, admin_org = create_test_tenant(
+        db, f"adm_360_{suffix}", f"org-adm-360-{suffix}",
+        role="RESEARCHER", user_role="SystemAdmin"
+    )
+    target, res_org = create_test_tenant(db, f"res_360_{suffix}", f"org-res-360-{suffix}")
+    admin_org_id = admin_org.id
+    admin_user_id = _admin.id
+    target_id = target.id
+    res_org_id = res_org.id
+    db.close()
+    admin_headers = get_auth_headers(f"adm_360_{suffix}", admin_org_id)
+    researcher_headers = get_auth_headers(f"res_360_{suffix}", res_org_id)
+
+    denied = client.get(f"/api/admin/users/{target_id}", headers=researcher_headers)
+    assert denied.status_code == 403
+
+    detail = client.get(f"/api/admin/users/{target_id}", headers=admin_headers)
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["username"] == f"res_360_{suffix}"
+    assert "hashed_password" not in body
+    assert any(row["organization_id"] == res_org_id for row in body["memberships"])
+    assert "last_login_at" in body
+    assert body["session_count"] >= 1
+
+    org_detail = client.get(f"/api/admin/organizations/{res_org_id}", headers=admin_headers)
+    assert org_detail.status_code == 200
+    org_body = org_detail.json()
+    assert org_body["id"] == res_org_id
+    assert "usage" in org_body
+    assert isinstance(org_body["members"], list)
+
+    revoked = client.post(f"/api/admin/users/{target_id}/revoke-sessions", headers=admin_headers)
+    assert revoked.status_code == 200
+    assert revoked.json()["ok"] is True
+
+    own = client.post(f"/api/admin/users/{admin_user_id}/revoke-sessions", headers=admin_headers)
+    assert own.status_code == 400
+
+
+def test_free_plan_blocks_peer_review_and_promotion_writes():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    ensure_plans_and_pricing_seeded(db)
+    user, org = create_test_tenant(db, f"free_feat_{suffix}", f"org-free-feat-{suffix}", role="OWNER")
+    org_id = org.id
+    db.close()
+    headers = get_auth_headers(f"free_feat_{suffix}", org_id)
+
+    review = client.post("/api/peer-reviews/cases", json={
+        "title_ar": "دراسة",
+        "title_en": "Study",
+    }, headers=headers)
+    assert review.status_code == 403
+    assert "FEATURE_NOT_INCLUDED" in review.json()["detail"]
+
+    promo = client.post("/api/promotions/applications", json={
+        "target_rank": "ASSOCIATE_PROFESSOR",
+    }, headers=headers)
+    assert promo.status_code == 403
+    assert "FEATURE_NOT_INCLUDED" in promo.json()["detail"]

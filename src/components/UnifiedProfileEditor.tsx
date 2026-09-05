@@ -5,6 +5,7 @@ import { PathPanel } from '../design-system/components/Navigation';
 import { EmptyState } from '../design-system/components/Feedback';
 import { useProject } from '../context/ProjectContext';
 import { apiGetMyProfile, apiUpsertProfile, apiUploadFile, apiGetDownloadUrl } from '../utils/api';
+import { AccountSessionsCard } from '../features/saas/AccountSessionsCard';
 import { ACADEMIC_CHANNELS, OTHER_CHANNEL_TYPE } from '../config/academicChannels';
 import {
   User,
@@ -938,6 +939,7 @@ export const UnifiedProfileEditor: React.FC = () => {
             )}
             
           </form>
+          <AccountSessionsCard language={language} />
 
         </div>
       </div>

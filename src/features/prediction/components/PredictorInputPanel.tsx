@@ -66,7 +66,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
             <Gauge size={16} className="text-[var(--ds-primary)]" />
             {language === 'ar' ? 'جاهزية التنبؤ للمشروع' : 'Prediction Readiness Score'}
           </h3>
-          <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${readinessTone}`}>
+          <span className={`px-2.5 py-1 rounded-full text-caption font-extrabold ${readinessTone}`}>
             {loadingReadiness ? (language === 'ar' ? 'جاري التحقق...' : 'Checking...') : readiness?.isReady ? (language === 'ar' ? 'مؤهل للتنبؤ' : 'Eligible') : (language === 'ar' ? 'غير مكتمل الشروط' : 'Incomplete')}
           </span>
         </div>
@@ -99,7 +99,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
 
         {readiness?.recommendations && readiness.recommendations.length > 0 && (
           <div className="pt-2 border-t border-[var(--ds-border-subtle)] space-y-1.5">
-            <span className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">
+            <span className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">
               {language === 'ar' ? 'التحسينات المطلوبة لدقة التنبؤ:' : 'Required improvements:'}
             </span>
             <div className="text-[11px] text-[var(--ds-text-secondary)] space-y-1">
@@ -122,7 +122,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
         </h3>
 
         <div>
-          <label htmlFor="prediction-alpha" className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block mb-1">
+          <label htmlFor="prediction-alpha" className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block mb-1">
             {language === 'ar' ? 'مستوى الدلالة (α)' : 'Significance Level (α)'}
           </label>
           <input
@@ -141,14 +141,14 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
             className={inputClass}
             aria-describedby="prediction-alpha-help"
           />
-          <p id="prediction-alpha-help" className="text-[9px] text-[var(--ds-text-muted)] mt-1 m-0">
+          <p id="prediction-alpha-help" className="text-caption text-[var(--ds-text-muted)] mt-1 m-0">
             {language === 'ar' ? 'القيمة الافتراضية 0.05 لاختبار ثنائي الطرف.' : 'Default is 0.05 for a two-sided test.'}
           </p>
         </div>
 
         {/* Mode selection button group */}
         <div className="space-y-2">
-          <label className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'مصدر التنبؤ والبيانات المدخلة:' : 'Forecast Data Source:'}</label>
+          <label className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'مصدر التنبؤ والبيانات المدخلة:' : 'Forecast Data Source:'}</label>
           
           <button
             onClick={() => setMode('LITERATURE_BASED_FORECAST')}
@@ -158,7 +158,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
               <span className={activeDotClass(mode === 'LITERATURE_BASED_FORECAST')} />
               {language === 'ar' ? 'تقدير الأدبيات السابقة (Literature)' : 'Literature Meta-Analysis'}
             </span>
-            <span className="text-[9px] font-normal text-[var(--ds-text-muted)] pr-3.5">
+            <span className="text-caption font-normal text-[var(--ds-text-muted)] pr-3.5">
               {language === 'ar' ? 'دمج حجوم الأثر للدراسات المنشورة المشابهة.' : 'Estimates from prior study cohorts.'}
             </span>
           </button>
@@ -171,7 +171,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
               <span className={activeDotClass(mode === 'PILOT_UPDATED_FORECAST')} />
               {language === 'ar' ? 'التحديث البايزي الاستطلاعي (Pilot)' : 'Pilot Study Bayesian Update'}
             </span>
-            <span className="text-[9px] font-normal text-[var(--ds-text-muted)] pr-3.5">
+            <span className="text-caption font-normal text-[var(--ds-text-muted)] pr-3.5">
               {language === 'ar' ? 'تحديث الفروض الاستباقية بنتائج عينة التجربة المصغرة.' : 'Updates priors with real small-scale cohorts.'}
             </span>
           </button>
@@ -184,7 +184,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
               <span className={activeDotClass(mode === 'IN_STUDY_DYNAMIC_FORECAST')} />
               {language === 'ar' ? 'تليمتري الأنشطة الميداني (Dynamic)' : 'Live Telemetry Dynamic Forecast'}
             </span>
-            <span className="text-[9px] font-normal text-[var(--ds-text-muted)] pr-3.5">
+            <span className="text-caption font-normal text-[var(--ds-text-muted)] pr-3.5">
               {language === 'ar' ? 'تقدير إحصائي بناءً على الحضور والتزام المعلمين.' : 'Uses real classroom activity logs.'}
             </span>
           </button>
@@ -193,15 +193,15 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
         {/* Dynamic input sections */}
         {mode === 'LITERATURE_BASED_FORECAST' && (
           <div className="space-y-3 pt-2 border-t border-[var(--ds-border-subtle)]">
-            <span className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'أوزان الدراسات السابقة:' : 'Literature Prior Cohorts:'}</span>
+            <span className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'أوزان الدراسات السابقة:' : 'Literature Prior Cohorts:'}</span>
             {litStudies.map((s, idx) => (
               <div key={idx} className="p-3 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] rounded-lg space-y-2">
-                <div className="flex justify-between items-center text-[10px] font-bold text-[var(--ds-text-secondary)]">
+                <div className="flex justify-between items-center text-caption font-bold text-[var(--ds-text-secondary)]">
                   <span>{language === 'ar' ? `دراسة سابقة #${idx + 1}` : `Prior Study #${idx + 1}`}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[10px]">
+                <div className="grid grid-cols-2 gap-2 text-caption">
                   <div>
-                    <label className="text-[9px] text-[var(--ds-text-muted)] block">{language === 'ar' ? 'الأثر (d)' : 'Effect size'}</label>
+                    <label className="text-caption text-[var(--ds-text-muted)] block">{language === 'ar' ? 'الأثر (d)' : 'Effect size'}</label>
                     <input
                       type="number"
                       step="0.05"
@@ -214,7 +214,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-[var(--ds-text-muted)] block">{language === 'ar' ? 'التشابه (0-100)' : 'Similarity'}</label>
+                    <label className="text-caption text-[var(--ds-text-muted)] block">{language === 'ar' ? 'التشابه (0-100)' : 'Similarity'}</label>
                     <input
                       type="number"
                       value={s.similarity}
@@ -233,10 +233,10 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
 
         {mode === 'PILOT_UPDATED_FORECAST' && (
           <div className="space-y-3 pt-2 border-t border-[var(--ds-border-subtle)]">
-            <span className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'معاملات المجموعات الاستطلاعية:' : 'Pilot Group Data:'}</span>
+            <span className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'معاملات المجموعات الاستطلاعية:' : 'Pilot Group Data:'}</span>
             <div className="space-y-2">
               <div>
-                <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'المتوسط المتوقع مسبقاً (Prior Mean)' : 'Prior Mean'}</label>
+                <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'المتوسط المتوقع مسبقاً (Prior Mean)' : 'Prior Mean'}</label>
                 <input
                   type="number"
                   step="0.05"
@@ -246,7 +246,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
                 />
               </div>
               <div>
-                <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'تباين التوقع المسبق (Prior Variance)' : 'Prior Variance'}</label>
+                <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'تباين التوقع المسبق (Prior Variance)' : 'Prior Variance'}</label>
                 <input
                   type="number"
                   step="0.01"
@@ -256,7 +256,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
                 />
               </div>
               <div>
-                <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'درجات التجريبية (مفصولة بفاصلة)' : 'Treatment Scores'}</label>
+                <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'درجات التجريبية (مفصولة بفاصلة)' : 'Treatment Scores'}</label>
                 <input
                   type="text"
                   value={pilotTreatment}
@@ -265,7 +265,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
                 />
               </div>
               <div>
-                <label className="text-[10px] text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'درجات الضابطة (مفصولة بفاصلة)' : 'Control Scores'}</label>
+                <label className="text-caption text-[var(--ds-text-secondary)] block font-medium mb-1">{language === 'ar' ? 'درجات الضابطة (مفصولة بفاصلة)' : 'Control Scores'}</label>
                 <input
                   type="text"
                   value={pilotControl}
@@ -279,7 +279,7 @@ export const PredictorInputPanel: React.FC<PredictorInputPanelProps> = ({ engine
 
         {mode === 'IN_STUDY_DYNAMIC_FORECAST' && (
           <div className="space-y-4 pt-2 border-t border-[var(--ds-border-subtle)]">
-            <span className="text-[10px] font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'تليمتري الأنشطة الميدانية:' : 'Live Cohort Inputs:'}</span>
+            <span className="text-caption font-bold text-[var(--ds-text-secondary)] uppercase block">{language === 'ar' ? 'تليمتري الأنشطة الميدانية:' : 'Live Cohort Inputs:'}</span>
             <div className="space-y-3">
               <div className="space-y-1">
                 <div className="flex justify-between text-xs font-medium">

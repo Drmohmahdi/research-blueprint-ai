@@ -11,8 +11,12 @@ from app.models import OrganizationMembership, Plan, Subscription, User, UserSes
 from app.services.rbac import (
     PERM_BILLING_MANAGE,
     PERM_MEMBERS_INVITE,
+    PERM_MEMBERS_VIEW,
+    PERM_ORG_CREATE,
+    PERM_ORG_VIEW,
     PERM_PLATFORM_SETTINGS,
     PERM_PROJECTS_CREATE,
+    PERM_PROJECTS_VIEW,
     can_assign_role,
     normalize_org_role,
     permissions_for,
@@ -97,6 +101,11 @@ def test_permission_catalog_least_privilege():
     assert PERM_MEMBERS_INVITE not in permissions_for("RESEARCHER")
     assert PERM_MEMBERS_INVITE not in permissions_for("VIEWER")
     assert PERM_PROJECTS_CREATE not in permissions_for("VIEWER")
+    assert PERM_ORG_CREATE not in permissions_for("VIEWER")
+    assert PERM_ORG_VIEW in permissions_for("VIEWER")
+    assert PERM_MEMBERS_VIEW in permissions_for("VIEWER")
+    assert PERM_PROJECTS_VIEW in permissions_for("VIEWER")
+    assert PERM_ORG_CREATE in permissions_for("RESEARCHER")
     assert PERM_PLATFORM_SETTINGS in permissions_for("RESEARCHER", platform_admin=True)
     assert PERM_BILLING_MANAGE not in permissions_for("RESEARCHER", platform_admin=True)
     assert can_assign_role("OWNER", "ORGANIZATION_ADMIN")
@@ -144,6 +153,13 @@ def test_viewer_cannot_invite_subscribe_or_create_project():
     assert client.get("/api/organizations/audit-logs", headers=viewer_in_org).status_code == 403
     assert client.get("/api/organizations/invitations", headers=viewer_in_org).status_code == 403
     assert client.post("/api/projects", json=_project_payload("Forbidden"), headers=viewer_in_org).status_code == 403
+    assert client.post("/api/organizations", json={
+        "name": "مساحة المشاهد",
+        "slug": f"viewer-ws-{secrets.token_hex(3)}",
+    }, headers=viewer_in_org).status_code == 403
+    assert client.get("/api/organizations", headers=viewer_in_org).status_code == 200
+    assert client.get("/api/organizations/active", headers=viewer_in_org).status_code == 200
+    assert client.get("/api/projects", headers=viewer_in_org).status_code == 200
 
     members = client.get("/api/organizations/members", headers=viewer_in_org)
     assert members.status_code == 200
@@ -165,6 +181,11 @@ def test_researcher_cannot_invite_or_hit_platform_admin():
         headers=in_org,
     ).status_code == 403
     assert client.post("/api/projects", json=_project_payload("Researcher project"), headers=in_org).status_code == 200
+    created = client.post("/api/organizations", json={
+        "name": "فريق الباحث",
+        "slug": f"res-ws-{secrets.token_hex(3)}",
+    }, headers=in_org)
+    assert created.status_code == 200, created.text
     assert client.get("/api/admin/settings", headers=in_org).status_code == 403
 
 
@@ -192,6 +213,8 @@ def test_org_admin_cannot_invite_owner_or_manage_billing():
         headers=in_org,
     ).status_code == 403
     assert client.get("/api/organizations/billing", headers=in_org).status_code == 200
+    assert client.get("/api/organizations/audit-logs", headers=in_org).status_code == 200
+    assert client.get("/api/admin/audit-logs", headers=in_org).status_code == 403
 
 
 def test_invite_aliases_and_owner_invite_audit():
@@ -206,7 +229,13 @@ def test_invite_aliases_and_owner_invite_audit():
     assert invite.json()["role"] == "RESEARCHER"
     logs = client.get("/api/organizations/audit-logs", headers=owner_headers)
     assert logs.status_code == 200
-    assert "INVITE_MEMBER" in {row["action"] for row in logs.json()}
+    body = logs.json()
+    assert "INVITE_MEMBER" in {row["action"] for row in body}
+    invite_row = next(row for row in body if row["action"] == "INVITE_MEMBER")
+    assert invite_row.get("username") == owner
+    filtered = client.get("/api/organizations/audit-logs", params={"action": "INVITE"}, headers=owner_headers)
+    assert filtered.status_code == 200
+    assert all("INVITE" in row["action"] for row in filtered.json())
 
 
 def test_cross_tenant_forbidden_even_with_stolen_org_header():
@@ -320,3 +349,60 @@ def test_platform_admin_can_disable_user_and_cannot_self_disable():
     # Existing sessions are revoked, so the previous bearer token is invalid.
     assert client.get("/api/auth/me", headers=target_headers).status_code in {401, 403}
     assert client.post("/api/auth/login", json={"username": target, "password": "SecurePassword123"}).status_code == 403
+
+
+def test_owner_can_revoke_invitation():
+    owner = _uid("revoke_owner")
+    owner_headers, _, _ = _auth(owner, f"{owner}@example.com")
+    invite = client.post(
+        "/api/organizations/members/invite",
+        json={"email": f"pending-{owner}@example.com", "role": "RESEARCHER"},
+        headers=owner_headers,
+    )
+    assert invite.status_code == 200, invite.text
+    invitation_id = invite.json()["id"]
+    revoked = client.post(
+        f"/api/organizations/invitations/{invitation_id}/revoke",
+        headers=owner_headers,
+    )
+    assert revoked.status_code == 200, revoked.text
+    listed = client.get("/api/organizations/invitations", headers=owner_headers)
+    assert listed.status_code == 200
+    assert all(row["id"] != invitation_id for row in listed.json())
+
+
+def test_user_can_list_and_revoke_other_sessions():
+    name = _uid("sess_owner")
+    first_headers, _, first_token = _auth(name, f"{name}@example.com")
+    listed = client.get("/api/auth/sessions", headers=first_headers)
+    assert listed.status_code == 200
+    body = listed.json()
+    assert len(body) >= 1
+    assert all("token" not in row for row in body)
+    assert any(row["is_current"] for row in body)
+
+    second = client.post("/api/auth/login", json={"username": name, "password": "SecurePassword123"})
+    assert second.status_code == 200
+    second_headers = {"Authorization": f"Bearer {second.json()['token']}"}
+    two = client.get("/api/auth/sessions", headers=second_headers)
+    assert two.status_code == 200
+    assert len(two.json()) >= 2
+
+    current = next(row for row in two.json() if row["is_current"])
+    blocked = client.post(f"/api/auth/sessions/{current['id']}/revoke", headers=second_headers)
+    assert blocked.status_code == 400
+
+    other = next(row for row in two.json() if not row["is_current"])
+    revoked_one = client.post(f"/api/auth/sessions/{other['id']}/revoke", headers=second_headers)
+    assert revoked_one.status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {first_token}"}).status_code == 401
+
+    third = client.post("/api/auth/login", json={"username": name, "password": "SecurePassword123"})
+    third_headers = {"Authorization": f"Bearer {third.json()['token']}"}
+    leftovers = client.post("/api/auth/sessions/revoke-others", headers=third_headers)
+    assert leftovers.status_code == 200
+    remaining = client.get("/api/auth/sessions", headers=third_headers)
+    assert remaining.status_code == 200
+    assert len(remaining.json()) == 1
+    assert remaining.json()[0]["is_current"] is True
+    assert client.get("/api/auth/me", headers=second_headers).status_code == 401

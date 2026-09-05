@@ -149,31 +149,31 @@ export const DesignSystemShowcase: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-background-canvas)] text-center space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-background-canvas)] border border-[var(--ds-border-subtle)]" />
-                <span className="text-[10px] font-bold block">Pearl / Navy</span>
+                <span className="text-caption font-bold block">Pearl / Navy</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-background-subtle)] text-center space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-background-subtle)] border border-[var(--ds-border-subtle)]" />
-                <span className="text-[10px] font-bold block">Warm Sand / Graphite</span>
+                <span className="text-caption font-bold block">Warm Sand / Graphite</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] text-center bg-[var(--ds-surface-primary)] space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-primary)]" />
-                <span className="text-[10px] font-bold block text-[var(--ds-primary)]">Saudi Deep Emerald</span>
+                <span className="text-caption font-bold block text-[var(--ds-primary)]">Saudi Deep Emerald</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] text-center bg-[var(--ds-surface-primary)] space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-navy)]" />
-                <span className="text-[10px] font-bold block">Academic Midnight Navy</span>
+                <span className="text-caption font-bold block">Academic Midnight Navy</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] text-center bg-[var(--ds-surface-primary)] space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-accent-gold)]" />
-                <span className="text-[10px] font-bold block text-[var(--ds-accent-gold-text)]">Muted Warm Gold</span>
+                <span className="text-caption font-bold block text-[var(--ds-accent-gold-text)]">Muted Warm Gold</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] text-center bg-[var(--ds-surface-primary)] space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-data-teal)]" />
-                <span className="text-[10px] font-bold block text-[var(--ds-data-teal)]">Data Teal</span>
+                <span className="text-caption font-bold block text-[var(--ds-data-teal)]">Data Teal</span>
               </div>
               <div className="p-3 rounded-xl border border-[var(--ds-border-subtle)] text-center bg-[var(--ds-surface-primary)] space-y-1">
                 <div className="h-8 w-full rounded bg-[var(--ds-surface-tertiary)] border border-[var(--ds-border-subtle)]" />
-                <span className="text-[10px] font-bold block">Layered Surface</span>
+                <span className="text-caption font-bold block">Layered Surface</span>
               </div>
             </div>
           </section>
@@ -514,14 +514,14 @@ export const DesignSystemShowcase: React.FC = () => {
                   <Tooltip content={language === 'ar' ? 'تلميح أمني للوضع البحثي' : 'Secure protocol tooltip'}>
                     <div className="p-2.5 rounded-xl bg-ai/10 text-ai flex items-center gap-1.5 cursor-help">
                       <ResearchIcon name="ShieldAlert" size={16} />
-                      <span className="text-[10px] font-bold">{language === 'ar' ? 'مؤمن' : 'Secure'}</span>
+                      <span className="text-caption font-bold">{language === 'ar' ? 'مؤمن' : 'Secure'}</span>
                     </div>
                   </Tooltip>
 
                   <Tooltip content={language === 'ar' ? 'مؤشر اتجاه RTL معكوس' : 'RTL inverted arrow indicator'}>
                     <div className="p-2.5 rounded-xl bg-info/10 text-path-publication flex items-center gap-1.5 cursor-help">
                       <ResearchIcon name="ArrowRight" size={16} flipInRtl={true} />
-                      <span className="text-[10px] font-bold">{language === 'ar' ? 'سهم ديناميكي' : 'Dynamic Arrow'}</span>
+                      <span className="text-caption font-bold">{language === 'ar' ? 'سهم ديناميكي' : 'Dynamic Arrow'}</span>
                     </div>
                   </Tooltip>
                 </div>
@@ -533,13 +533,13 @@ export const DesignSystemShowcase: React.FC = () => {
                   {language === 'ar' ? 'أشرطة تقدم التحميل:' : 'Progress Indicators:'}
                 </span>
                 <div className="space-y-2">
-                  <div className="flex justify-between text-[10px] font-bold">
+                  <div className="flex justify-between text-caption font-bold">
                     <span>{language === 'ar' ? 'إنجاز خطة البحث' : 'Research Plan progress'}</span>
                     <span>75%</span>
                   </div>
                   <Progress value={75} variant="primary" />
 
-                  <div className="flex justify-between text-[10px] font-bold">
+                  <div className="flex justify-between text-caption font-bold">
                     <span>{language === 'ar' ? 'جودة البيانات' : 'Data Integrity'}</span>
                     <span>90%</span>
                   </div>

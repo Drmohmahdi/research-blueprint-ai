@@ -4,7 +4,17 @@ from sqlalchemy import func
 from ..db import get_db
 from ..config import settings
 from ..models import User, UserSession, AuditLog, PasswordResetToken, EmailVerificationToken
-from ..schemas import UserRegister, UserLogin, UserResponse, SessionResponse, PasswordForgotRequest, PasswordResetRequest, EmailVerifyRequest
+from ..schemas import (
+    UserRegister,
+    UserLogin,
+    UserResponse,
+    SessionResponse,
+    SessionListItem,
+    SessionRevokeResponse,
+    PasswordForgotRequest,
+    PasswordResetRequest,
+    EmailVerifyRequest,
+)
 from ..services.notifications.email_adapter import EmailMessage, get_email_adapter
 import secrets
 import datetime
@@ -15,6 +25,32 @@ from typing import Optional
 from ..rate_limit import limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _request_token(authorization: Optional[str], session_token: Optional[str]) -> Optional[str]:
+    if authorization and authorization.startswith("Bearer "):
+        bearer = authorization.split(" ", 1)[1].strip()
+        if bearer:
+            return bearer
+    if isinstance(session_token, str) and session_token:
+        return session_token
+    return None
+
+
+def _session_public_id(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+
+def count_live_sessions(db: Session, user_id: str) -> int:
+    now = datetime.datetime.now(datetime.UTC)
+    live = 0
+    for row in db.query(UserSession).filter(UserSession.userId == user_id).all():
+        try:
+            if now <= _parse_session_expiry(row.expiresAt):
+                live += 1
+        except (TypeError, ValueError):
+            continue
+    return live
 
 
 def _parse_session_expiry(expires_at: str) -> datetime.datetime:
@@ -423,4 +459,84 @@ def resend_verification(
     if settings.expose_dev_secrets:
         payload["verification_token"] = raw
     return payload
+
+
+@router.get("/sessions", response_model=list[SessionListItem])
+def list_own_sessions(
+    user: User = Depends(get_current_user),
+    authorization: str = Header(None),
+    session_token: Optional[str] = Cookie(None),
+    db: Session = Depends(get_db),
+):
+    current = _request_token(authorization, session_token)
+    now = datetime.datetime.now(datetime.UTC)
+    items: list[SessionListItem] = []
+    for row in db.query(UserSession).filter(UserSession.userId == user.id).all():
+        expiry = _parse_session_expiry(row.expiresAt)
+        if now > expiry:
+            db.delete(row)
+            continue
+        items.append(SessionListItem(
+            id=_session_public_id(row.token),
+            expires_at=row.expiresAt,
+            is_current=bool(current) and row.token == current,
+        ))
+    db.commit()
+    return items
+
+
+@router.post("/sessions/revoke-others", response_model=SessionRevokeResponse)
+def revoke_other_sessions(
+    user: User = Depends(get_current_user),
+    authorization: str = Header(None),
+    session_token: Optional[str] = Cookie(None),
+    db: Session = Depends(get_db),
+):
+    current = _request_token(authorization, session_token)
+    query = db.query(UserSession).filter(UserSession.userId == user.id)
+    if current:
+        query = query.filter(UserSession.token != current)
+    revoked = query.delete(synchronize_session=False)
+    db.add(AuditLog(
+        id=secrets.token_hex(8),
+        userId=user.id,
+        action="REVOKE_OTHER_SESSIONS",
+        details=f"revoked={revoked}",
+        timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
+    ))
+    db.commit()
+    return SessionRevokeResponse(ok=True, revoked=int(revoked or 0))
+
+
+@router.post("/sessions/{session_id}/revoke", response_model=SessionRevokeResponse)
+def revoke_own_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    authorization: str = Header(None),
+    session_token: Optional[str] = Cookie(None),
+    db: Session = Depends(get_db),
+):
+    current = _request_token(authorization, session_token)
+    target = None
+    for row in db.query(UserSession).filter(UserSession.userId == user.id).all():
+        if _session_public_id(row.token) == session_id:
+            target = row
+            break
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    if current and target.token == current:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use logout to end the current session",
+        )
+    db.delete(target)
+    db.add(AuditLog(
+        id=secrets.token_hex(8),
+        userId=user.id,
+        action="REVOKE_SESSION",
+        details=f"session_id={session_id}",
+        timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
+    ))
+    db.commit()
+    return SessionRevokeResponse(ok=True, revoked=1)
 

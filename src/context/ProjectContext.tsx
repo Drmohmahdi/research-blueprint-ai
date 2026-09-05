@@ -412,6 +412,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const createProject = useCallback(async (proj: Omit<ResearchProject, 'id' | 'version'>) => {
+    if (user && !user.permissions?.includes('projects.create')) {
+      throw new Error('Missing permission: projects.create');
+    }
     if (isSecureMode && user) {
       const backendProj = await apiCreateProject(proj);
       if (!backendProj) {

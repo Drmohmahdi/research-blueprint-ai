@@ -13,12 +13,13 @@ interface AdminGuardProps {
  * يُعيد توجيه المستخدمين العاديين للرئيسية
  */
 export const AdminGuard: React.FC<AdminGuardProps> = ({ children }) => {
-  const { user, isSecureMode, language } = useProject();
+  const { user, language } = useProject();
   const ar = language === 'ar';
 
+  const role = (user?.role || '').toUpperCase();
   const isAdmin = Boolean(
     user?.is_global_admin ||
-    (user?.role && ['admin', 'superadmin', 'SystemAdmin', 'Developer'].includes(user.role))
+    ['SYSTEMADMIN', 'ADMIN', 'SUPERADMIN', 'DEVELOPER'].includes(role)
   );
 
   // Logged-in non-admins are always blocked, including local secure-mode off.
@@ -70,12 +71,8 @@ export const AdminGuard: React.FC<AdminGuardProps> = ({ children }) => {
     );
   }
 
-  if (!isSecureMode && !user) {
-    return <>{children}</>;
-  }
-
   if (!user) {
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    return <Navigate to={ROUTES.LOGIN} replace />;
   }
 
   return <>{children}</>;

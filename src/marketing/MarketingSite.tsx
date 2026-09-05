@@ -10,6 +10,7 @@ import { FUNNEL_EVENTS, track } from '../utils/analytics';
 import { rememberIntendedPlan } from './funnel';
 import { CONTACT_EMAIL, CONTACT_PHONE } from './contact';
 import { LeadForm } from './LeadForm';
+import { applyMarketingSeo } from './seo';
 import {
   NAV, PAGE_SEO, FEATURES, SOLUTIONS, STEPS, PLANS, FAQ,
   formatSar, planHref, planCta, type PlanCode,
@@ -55,15 +56,13 @@ export const MarketingSite: React.FC = () => {
 
   useEffect(() => {
     const seo = PAGE_SEO[page] || PAGE_SEO['/'];
-    document.title = isAr ? seo.titleAr : seo.titleEn;
-    document.documentElement.lang = isAr ? 'ar' : 'en';
     document.documentElement.dir = isAr ? 'rtl' : 'ltr';
-    const meta = document.querySelector('meta[name="description"]');
-    if (meta) meta.setAttribute('content', isAr ? seo.descAr : seo.descEn);
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', isAr ? seo.titleAr : seo.titleEn);
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc) ogDesc.setAttribute('content', isAr ? seo.descAr : seo.descEn);
+    applyMarketingSeo({
+      title: isAr ? seo.titleAr : seo.titleEn,
+      description: isAr ? seo.descAr : seo.descEn,
+      path: page,
+      lang: isAr ? 'ar' : 'en',
+    });
   }, [page, isAr]);
 
   const goRegister = (plan?: PlanCode) => {
@@ -288,6 +287,22 @@ export const MarketingSite: React.FC = () => {
                 ? 'القيمة ليست «ذكاء اصطناعي يطلق قرارات». القيمة أن المشرف واللجنة وعمادة الدراسات العليا يبقون أصحاب القرار، بينما تبقى الملفات والمنهجية والتحكيم والترقية في نظام واحد يمكن حوكمته.'
                 : 'The value is not AI that issues verdicts. The value is that supervisors, committees, and graduate studies remain decision-makers, while method, review, and promotion live in one governable system.'}
             </p>
+            <div className="space-y-2">
+              <h2 className="text-h2 text-[var(--ds-text-primary)] m-0">{isAr ? 'لمن' : 'Who it is for'}</h2>
+              <ul className="m-0 ps-5 space-y-1">
+                <li>{isAr ? 'الباحث المستقل وطالب الدراسات العليا: تصميم الدراسة، العينة، والمحاكاة قبل جمع البيانات.' : 'Independent researchers and graduate students: study design, sample size, and simulation before data collection.'}</li>
+                <li>{isAr ? 'المشرف والمجموعة البحثية: مساحة مشتركة بصلاحيات وحدود استخدام واضحة.' : 'Supervisors and research groups: a shared workspace with explicit roles and usage limits.'}</li>
+                <li>{isAr ? 'عمادة الدراسات العليا ولجان الترقيات: رسائل، تحكيم مزدوج التعمية، وملفات ترقية داخل عزل مؤسسي.' : 'Graduate offices and promotion committees: theses, double-blind review, and dossiers inside tenant isolation.'}</li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-h2 text-[var(--ds-text-primary)] m-0">{isAr ? 'ما الذي لا تبيعه بصيرة' : 'What Baseerah does not sell'}</h2>
+              <p>
+                {isAr
+                  ? 'لا تكتب الورقة نيابة عن المؤلف، ولا تصدر حكمًا أكاديميًا آليًا، ولا تخلط بيانات الجامعات. الباقة المؤسسية تُفعَّل بطلب عرض، والباقات المدفوعة للباحث تُطلب من الفوترة داخل الحساب حتى تعمل بوابة الدفع الحي.'
+                  : 'It does not write the paper for the author, issue an automated academic verdict, or mix university data. The institutional plan is sales-assisted, and paid researcher plans are requested from in-app billing until live checkout is enabled.'}
+              </p>
+            </div>
             <div className="flex flex-wrap gap-3 pt-2">
               <Button type="button" onClick={() => goRegister()}>{isAr ? 'ابدأ مجانًا' : 'Start free'}</Button>
               <Button type="button" variant="outline" onClick={() => navigate('/contact?intent=demo')}>{isAr ? 'اطلب عرضًا للجامعة' : 'Book a university demo'}</Button>

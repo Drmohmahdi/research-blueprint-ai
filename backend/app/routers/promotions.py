@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from .. import models, schemas
 from ..services.tenant_context import get_tenant_context, TenantContext
+from ..services.billing import EntitlementService, FeatureKey
 from ..services.sanitization import sanitize_text
 from ..services.promotion_evaluator import (
     evaluate_promotion_application,
@@ -218,6 +219,7 @@ def create_promotion_policy(
     context: TenantContext = Depends(get_tenant_context)
 ):
     verify_policy_admin(context)
+    EntitlementService.require_feature(db, context.organization.id, FeatureKey.PROMOTION_ENGINE.value)
     now = datetime.datetime.now(datetime.UTC).isoformat()
     policy_id = f"pol-{secrets.token_hex(6)}"
 
@@ -466,6 +468,7 @@ def create_promotion_application(
     context: TenantContext = Depends(get_tenant_context)
 ):
     now = datetime.datetime.now(datetime.UTC).isoformat()
+    EntitlementService.require_feature(db, context.organization.id, FeatureKey.PROMOTION_ENGINE.value)
 
     policy = None
     if payload.policy_id:

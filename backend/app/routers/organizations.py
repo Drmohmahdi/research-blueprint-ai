@@ -10,7 +10,13 @@ from pydantic import BaseModel
 from ..db import get_db
 from .. import models, schemas
 from ..config import settings
-from ..services.tenant_context import get_tenant_context, TenantContext, get_organization_family_ids
+from ..services.tenant_context import (
+    get_tenant_context,
+    TenantContext,
+    get_organization_family_ids,
+    get_subscription_family_ids,
+    count_family_active_seats,
+)
 from ..services.rbac import (
     PERM_AUDIT_VIEW,
     PERM_BILLING_MANAGE,
@@ -18,13 +24,17 @@ from ..services.rbac import (
     PERM_INVITATIONS_VIEW,
     PERM_MEMBERS_INVITE,
     PERM_MEMBERS_MANAGE,
+    PERM_MEMBERS_VIEW,
     PERM_MEMBERS_VIEW_PII,
+    PERM_ORG_CREATE,
+    PERM_ORG_VIEW,
     can_assign_role,
     has_permission,
     normalize_org_role,
     require_permission,
 )
 from ..services.sanitization import sanitize_text
+from ..services.storage import StorageQuotaService
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -52,7 +62,7 @@ class MembershipPatchBody(BaseModel):
 @router.get("", response_model=List[schemas.OrganizationResponse])
 def list_organizations(
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_ORG_VIEW))
 ):
     # Retrieve all organizations where current user has membership
     memberships = db.query(models.OrganizationMembership).filter(
@@ -69,7 +79,7 @@ def list_organizations(
 def create_organization(
     body: OrganizationCreateBody,
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_ORG_CREATE))
 ):
     body.name = sanitize_text(body.name)
     body.slug = sanitize_text(body.slug)
@@ -145,18 +155,17 @@ def create_organization(
 
     # Only create subscription for root organizations. Sub-orgs inherit subscription.
     if not body.parent_id:
-        trial_plan = db.query(models.Plan).filter(models.Plan.code == "RESEARCH_TEAM").first()
-        plan_id = trial_plan.id if trial_plan else "pln-free"
-        
+        free_plan = db.query(models.Plan).filter(models.Plan.code == "FREE").first()
+        plan_id = free_plan.id if free_plan else "pln-free"
+
         sub = models.Subscription(
             id=f"sub-{str(uuid.uuid4())[:8]}",
             organization_id=org_id,
             plan_id=plan_id,
             status="ACTIVE",
-            provider="MOCK",
+            provider="NULL_ADAPTER",
             current_period_start=now,
-            current_period_end=(datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=14)).isoformat(), # 14 days trial
-            trial_ends_at=(datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=14)).isoformat(),
+            current_period_end=(datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=30)).isoformat(),
             created_at=now
         )
         db.add(sub)
@@ -180,7 +189,7 @@ def create_organization(
 
 @router.get("/active", response_model=schemas.OrganizationResponse)
 def get_active_organization(
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_ORG_VIEW))
 ):
     return context.organization
 
@@ -188,7 +197,7 @@ def get_active_organization(
 @router.get("/members", response_model=List[schemas.OrganizationMembershipResponse])
 def list_organization_members(
     db: Session = Depends(get_db),
-    context: TenantContext = Depends(get_tenant_context)
+    context: TenantContext = Depends(require_permission(PERM_MEMBERS_VIEW))
 ):
     memberships = db.query(models.OrganizationMembership).filter(
         models.OrganizationMembership.organization_id == context.organization.id,
@@ -228,11 +237,9 @@ def invite_member(
             detail="Cannot invite this role. Allowed roles are below your own rank, and OWNER cannot be invited.",
         )
 
-    # Entitlement Limit Check (max members)
-    member_count = db.query(models.OrganizationMembership).filter(
-        models.OrganizationMembership.organization_id == context.organization.id,
-        models.OrganizationMembership.status == "ACTIVE"
-    ).count()
+    # Seat check: unique people across the billing family, not membership rows.
+    family_ids = get_subscription_family_ids(db, context)
+    member_count = count_family_active_seats(db, family_ids)
     
     max_members = context.limits.get("max_members", 1)
     if member_count >= max_members:
@@ -393,6 +400,34 @@ def list_organization_invitations(
     return result
 
 
+@router.post("/invitations/{invitation_id}/revoke")
+def revoke_invitation(
+    invitation_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(require_permission(PERM_MEMBERS_MANAGE)),
+):
+    inv = db.query(models.OrganizationInvitation).filter(
+        models.OrganizationInvitation.id == invitation_id,
+        models.OrganizationInvitation.organization_id == context.organization.id,
+        models.OrganizationInvitation.accepted_at == None,
+        models.OrganizationInvitation.revoked_at == None,
+    ).first()
+    if not inv:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitation not found")
+    now = datetime.datetime.now(datetime.UTC).isoformat()
+    inv.revoked_at = now
+    db.add(models.AuditLog(
+        id=f"aud-{str(uuid.uuid4())[:8]}",
+        userId=context.user.id,
+        organizationId=context.organization.id,
+        action="REVOKE_INVITATION",
+        details=f"invitation={invitation_id} email={inv.email}",
+        timestamp=now,
+    ))
+    db.commit()
+    return {"ok": True, "invitation_id": invitation_id}
+
+
 @router.post("/invitations/accept")
 def accept_invitation(
     body: AcceptInvitationBody,
@@ -484,37 +519,36 @@ def get_billing_and_usage(
 ):
     current_period = datetime.datetime.now(datetime.UTC).strftime("%Y-%m")
     
-    # Resolve all family organization IDs
-    family_ids = get_organization_family_ids(db, context.organization.id)
+    # Same family root as verify_usage_limit: the org that owns the subscription.
+    family_ids = get_organization_family_ids(db, context.subscription_owner_id)
     
     # Gather usage stats across all family members
     ai_usage = db.query(func.sum(models.UsageEvent.quantity)).filter(
         models.UsageEvent.organization_id.in_(family_ids),
-        models.UsageEvent.event_type == "AI_REQUEST",
+        models.UsageEvent.event_type.in_(["AI_TOKENS", "AI_REQUEST"]),
         models.UsageEvent.billing_period == current_period
     ).scalar() or 0.0
 
     prediction_runs = db.query(func.sum(models.UsageEvent.quantity)).filter(
         models.UsageEvent.organization_id.in_(family_ids),
-        models.UsageEvent.event_type == "PREDICTION_RUN",
+        models.UsageEvent.event_type.in_(["PREDICTION_RUNS", "PREDICTION_RUN"]),
         models.UsageEvent.billing_period == current_period
     ).scalar() or 0.0
 
-    storage_bytes = db.query(func.sum(models.UsageEvent.quantity)).filter(
-        models.UsageEvent.organization_id.in_(family_ids),
-        models.UsageEvent.event_type == "FILE_UPLOAD_BYTES",
-        models.UsageEvent.billing_period == current_period
-    ).scalar() or 0.0
+    storage_bytes = StorageQuotaService.family_used_bytes(db, family_ids)
     storage_mb = storage_bytes / (1024 * 1024)
 
     projects_count = db.query(models.ResearchProject).filter(
         models.ResearchProject.organizationId.in_(family_ids)
     ).count()
 
-    members_count = db.query(models.OrganizationMembership).filter(
-        models.OrganizationMembership.organization_id.in_(family_ids),
-        models.OrganizationMembership.status == "ACTIVE"
-    ).count()
+    members_count = count_family_active_seats(db, family_ids)
+
+    reports_exported = int(db.query(func.coalesce(func.sum(models.UsageEvent.quantity), 0)).filter(
+        models.UsageEvent.organization_id.in_(family_ids),
+        models.UsageEvent.event_type == "REPORT_EXPORT",
+        models.UsageEvent.billing_period == current_period,
+    ).scalar() or 0)
 
     quota = {
         "max_projects": context.limits.get("max_projects", 2),
@@ -522,10 +556,13 @@ def get_billing_and_usage(
         "max_storage_mb": context.limits.get("max_storage_mb", 50),
         "ai_tokens_limit": context.limits.get("ai_tokens_limit", 10000),
         "prediction_runs_limit": context.limits.get("prediction_runs_limit", 5),
+        "max_reports_monthly": context.limits.get("max_reports_monthly", 5),
         "plan_name": context.plan.name,
         "plan_code": context.plan.code,
         "subscription_status": context.subscription.status,
-        "current_period_end": context.subscription.current_period_end
+        "current_period_end": context.subscription.current_period_end,
+        "trial_ends_at": getattr(context.subscription, "trial_ends_at", None),
+        "cancel_at_period_end": bool(getattr(context.subscription, "cancel_at_period_end", False)),
     }
 
     usage = {
@@ -533,7 +570,8 @@ def get_billing_and_usage(
         "members": members_count,
         "storage_mb": round(storage_mb, 2),
         "ai_tokens": ai_usage,
-        "prediction_runs": prediction_runs
+        "prediction_runs": prediction_runs,
+        "reports": reports_exported,
     }
 
     return schemas.UsageResponse(quota=quota, usage=usage)
@@ -552,23 +590,34 @@ def subscribe_to_plan(
             detail="الخطة المطلوبة غير موجودة"
         )
 
-    if target_plan.price and target_plan.price > 0 and settings.ENVIRONMENT == "production":
+    from ..services.billing.lifecycle import should_start_trial
+    now = datetime.datetime.now(datetime.UTC)
+    current_sub = context.subscription
+    start_trial = should_start_trial(db, current_sub, target_plan)
+
+    if target_plan.price and target_plan.price > 0 and settings.ENVIRONMENT == "production" and not start_trial:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Paid plan changes in production require a verified checkout session",
         )
 
-    now = datetime.datetime.now(datetime.UTC)
-    current_sub = context.subscription
-    
-    # Update Subscription to the new plan
     current_sub.plan_id = target_plan.id
     current_sub.current_period_start = now.isoformat()
-    current_sub.current_period_end = (now + datetime.timedelta(days=30)).isoformat()
-    current_sub.status = "ACTIVE"
     current_sub.updated_at = now.isoformat()
-    
-    # Generate Invoice
+    current_sub.cancel_at_period_end = False
+    if start_trial:
+        trial_end = now + datetime.timedelta(days=int(target_plan.trial_days or 0))
+        current_sub.status = "TRIALING"
+        current_sub.trial_ends_at = trial_end.isoformat()
+        current_sub.current_period_end = trial_end.isoformat()
+        invoice_status = "DRAFT"
+        paid_at = None
+    else:
+        current_sub.status = "ACTIVE"
+        current_sub.current_period_end = (now + datetime.timedelta(days=30)).isoformat()
+        invoice_status = "PAID" if target_plan.price > 0 else "DRAFT"
+        paid_at = now.isoformat() if target_plan.price > 0 else None
+
     invoice = models.Invoice(
         id=f"inv-{str(uuid.uuid4())[:8]}",
         organization_id=context.organization.id,
@@ -578,9 +627,9 @@ def subscribe_to_plan(
         amount_tax=target_plan.price * 0.15, # 15% VAT
         amount_total=target_plan.price * 1.15,
         currency=target_plan.currency,
-        status="PAID" if target_plan.price > 0 else "DRAFT",
+        status=invoice_status,
         issued_at=now.isoformat(),
-        paid_at=now.isoformat() if target_plan.price > 0 else None
+        paid_at=paid_at
     )
     db.add(invoice)
 
@@ -601,13 +650,34 @@ def subscribe_to_plan(
 
 @router.get("/audit-logs", response_model=List[schemas.AuditLogResponse])
 def get_audit_logs(
+    action: Optional[str] = None,
     db: Session = Depends(get_db),
     context: TenantContext = Depends(require_permission(PERM_AUDIT_VIEW))
 ):
-    logs = db.query(models.AuditLog).filter(
+    query = db.query(models.AuditLog).filter(
         models.AuditLog.organizationId == context.organization.id
-    ).order_by(models.AuditLog.timestamp.desc()).limit(100).all()
-    return logs
+    )
+    if action and action.strip():
+        query = query.filter(models.AuditLog.action.ilike(f"%{action.strip()}%"))
+    logs = query.order_by(models.AuditLog.timestamp.desc()).limit(100).all()
+    user_ids = {row.userId for row in logs if row.userId}
+    names = {
+        user.id: user.username
+        for user in db.query(models.User).filter(models.User.id.in_(user_ids)).all()
+    } if user_ids else {}
+    return [
+        schemas.AuditLogResponse(
+            id=row.id,
+            userId=row.userId,
+            organizationId=row.organizationId,
+            action=row.action,
+            details=row.details,
+            timestamp=row.timestamp,
+            username=names.get(row.userId) if row.userId else None,
+            ip_address=getattr(row, "ip_address", None),
+        )
+        for row in logs
+    ]
 
 
 @router.get("/plans", response_model=List[schemas.PlanResponse])

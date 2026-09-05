@@ -171,10 +171,9 @@ def test_organization_admin_without_assignment_cannot_see_supervisor_or_committe
 
 
 def test_platform_admin_without_assignment_cannot_see_supervisor_or_committee_tier_reports(db):
-    reports = list_examiner_reports("thesis-a", db, _ctx("platform-user", role="MEMBER", is_global_admin=True))
-    ids = {item["id"] for item in reports}
-    assert "supervisor-report" not in ids
-    assert "committee-report" not in ids
+    with pytest.raises(HTTPException) as error:
+        list_examiner_reports("thesis-a", db, _ctx("platform-user", role="MEMBER", is_global_admin=True))
+    assert error.value.status_code == 404
 
 
 def test_organization_admin_can_see_graduate_studies_only_tier(db):

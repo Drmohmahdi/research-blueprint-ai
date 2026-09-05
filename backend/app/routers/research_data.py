@@ -444,7 +444,7 @@ def revoke_grant(dataset_id: str, payload: RevokeRequest, db: Session = Depends(
 @router.get("/organization/operations")
 def data_office_operations(db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
     role = (context.role or "").upper()
-    if role not in {"OWNER", "ORGANIZATION_ADMIN"} and not context.is_global_admin:
+    if role not in {"OWNER", "ORGANIZATION_ADMIN"}:
         raise HTTPException(403, "Research data operations require an organization administrator role")
     datasets = db.query(models.ResearchDataset).filter(models.ResearchDataset.organization_id == context.organization.id).all()
     counts = {
