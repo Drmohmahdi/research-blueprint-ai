@@ -286,7 +286,7 @@ def get_project(
 @router.put("/{project_id}", response_model=schemas.ProjectResponse)
 def update_project(
     project_id: str,
-    project: schemas.ProjectCreate,
+    project: schemas.ProjectUpdate,
     db: Session = Depends(get_db),
     context: TenantContext = Depends(get_tenant_context)
 ):
@@ -295,6 +295,17 @@ def update_project(
     if not db_project:
         raise HTTPException(status_code=404, detail="Project not found or access denied")
     _require_project_edit(db, db_project, context)
+
+    if project.baseVersion is not None:
+        # Conditional write: of two concurrent saves from one version, only one matches.
+        claimed = db.query(models.ResearchProject).filter(
+            models.ResearchProject.id == project_id,
+            models.ResearchProject.version == project.baseVersion,
+        ).update({"version": project.baseVersion}, synchronize_session=False)
+        if not claimed:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="PROJECT_VERSION_CONFLICT")
+        db.refresh(db_project)
 
     # Update base fields
     db_project.titleAr = project.titleAr

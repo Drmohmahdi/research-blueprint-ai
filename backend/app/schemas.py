@@ -118,6 +118,11 @@ class ProjectCreate(BaseModel):
     preRegistrationHistory: Optional[List[PreRegistrationRevisionSchema]] = None
 
 
+class ProjectUpdate(ProjectCreate):
+    # Server version the client edited; a stale one is refused instead of overwriting.
+    baseVersion: Optional[int] = None
+
+
 class ProjectResponse(BaseModel):
     id: str
     titleAr: str

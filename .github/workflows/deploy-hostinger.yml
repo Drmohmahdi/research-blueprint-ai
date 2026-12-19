@@ -16,13 +16,24 @@ name: Deploy to Hostinger VPS
 # initial setup) — this workflow only re-installs into it, it doesn't
 # create it from scratch.
 
+# Runs only after the CI workflow succeeds for a push to main, and deploys
+# exactly the commit that CI verified. A manual run deploys the branch head.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch: {}
 
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - name: Deploy over SSH
@@ -37,7 +48,13 @@ jobs:
             cd "${{ secrets.VPS_APP_DIR }}"
             BRANCH=$(git symbolic-ref --short HEAD)
             git fetch origin
-            git reset --hard "origin/${BRANCH}"
+            VERIFIED="${{ github.event.workflow_run.head_sha }}"
+            # CI runs can finish out of order: never replace a newer commit with an older one.
+            if [ -n "$VERIFIED" ] && [ "$VERIFIED" != "$(git rev-parse HEAD)" ] && git merge-base --is-ancestor "$VERIFIED" HEAD; then
+              echo "A newer commit is already deployed; nothing to do."
+              exit 0
+            fi
+            git reset --hard "${VERIFIED:-origin/${BRANCH}}"
 
             npm install
             npm run build

@@ -35,14 +35,15 @@ export async function apiCreateProject(project: Omit<ResearchProject, 'id' | 've
   return null;
 }
 
-export async function apiUpdateProject(project: ResearchProject): Promise<ResearchProject | null> {
+export async function apiUpdateProject(project: ResearchProject, baseVersion?: number): Promise<ResearchProject | 'conflict' | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/projects/${project.id}`, {
       method: 'PUT',
       headers: getHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(project)
+      body: JSON.stringify({ ...project, baseVersion })
     });
     if (res.ok) return await res.json();
+    if (res.status === 409) return 'conflict';
   } catch (e) {
     console.error('Failed to update project on backend', e);
   }

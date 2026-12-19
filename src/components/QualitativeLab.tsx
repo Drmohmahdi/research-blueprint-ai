@@ -284,8 +284,8 @@ export const QualitativeLab: React.FC = () => {
               <span>{language === 'ar' ? 'أمان البيانات النوعية:' : 'Qualitative Data Security:'}</span>
               <p className="text-caption text-[var(--ds-text-secondary)] font-medium m-0 leading-normal">
                 {language === 'ar'
-                  ? 'يتم تصفية نصوص المقابلات محلياً وإزالة أي بيانات شخصية أو معايير حساسة قبل معالجتها لضمان سرية هوية أفراد العينة.'
-                  : 'Transcript metadata is filtered locally to anonymize personal identifiable details before processing.'}
+                  ? 'لا تُزال البيانات الشخصية تلقائيًا. احذف الأسماء وأي معرّفات قبل لصق النص، فالاقتباسات المطابقة تُحفظ مع المشروع على الخادم.'
+                  : 'Personal details are not removed automatically. Delete names and identifiers before pasting: matched quotes are saved with the project on the server.'}
               </p>
             </div>
           </div>

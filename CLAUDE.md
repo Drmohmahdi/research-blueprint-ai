@@ -10,7 +10,7 @@
 2. **قبل أي `git push`**:
    - الواجهة: `npm run build`
    - الخلفية: `cd backend && python -m pytest app/tests` (إن كانت البيئة الافتراضية `venv` مُفعَّلة محليًا)
-3. `git push origin main` يُشغّل تلقائيًا GitHub Actions (`.github/workflows/deploy-hostinger.yml`) الذي: يبني الواجهة، ثم يُفعّل `venv` على الخادم ويُثبّت `requirements.txt` ويُطبّق هجرات Alembic (`python -m alembic upgrade head`)، ثم `pm2 reload ecosystem.config.cjs --update-env` لكلتا العمليتين معًا.
+3. `git push origin main` يُشغّل فحص CI (`.github/workflows/ci.yml`)، ولا يبدأ النشر (`.github/workflows/deploy-hostinger.yml`) إلا بعد نجاحه، وينشر الالتزام المفحوص نفسه. النشر: يبني الواجهة، ثم يُفعّل `venv` على الخادم ويُثبّت `requirements.txt` ويُطبّق هجرات Alembic (`python -m alembic upgrade head`)، ثم `pm2 reload ecosystem.config.cjs --update-env` لكلتا العمليتين معًا.
 4. **لا يُنشر تلقائيًا بدون دفعك أنت**.
 5. **بعد النشر**: تحقق من `https://status.ehaastore.com` (Uptime Kuma) — المراقب يفحص `/health` (نقطة صحة الخلفية الفعلية).
 

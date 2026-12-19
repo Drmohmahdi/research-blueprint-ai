@@ -57,6 +57,20 @@ def test_only_the_server_writes_preregistration(db_session):
     assert len(again["preRegistrationHistory"]) == 2
 
 
+def test_stale_save_is_refused(db_session):
+    client = _login()
+    created = client.post("/api/projects", json=PROJECT).json()
+    url = f"/api/projects/{created['id']}"
+
+    first = client.put(url, json={**PROJECT, "titleEn": "Mine", "baseVersion": created["version"]})
+    assert first.status_code == 200, first.text
+    stale = client.put(url, json={**PROJECT, "titleEn": "Theirs", "baseVersion": created["version"]})
+    assert stale.status_code == 409
+    assert client.get(url).json()["titleEn"] == "Mine"
+    again = client.put(url, json={**PROJECT, "baseVersion": first.json()["version"]})
+    assert again.status_code == 200
+
+
 def test_title_analyzer_keeps_academic_words(db_session, monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")

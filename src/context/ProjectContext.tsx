@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { legacyResearchStorageEnabled, purgeLegacyResearchStorage, researchStorage } from '../utils/researchStorage';
 import type { ResearchProject, SimulationResult, SimulationParameters } from '../types/research';
 
@@ -60,6 +60,8 @@ interface ProjectContextType {
   registerPreRegistration: (projectId: string) => Promise<void>;
   hasUnsavedChanges: boolean;
   retryUnsaved: () => Promise<void>;
+  hasSaveConflict: boolean;
+  loadLatest: () => Promise<void>;
   dismissSaveError: () => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
@@ -266,6 +268,19 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   
   const [unsaved, setUnsaved] = useState<Record<string, ResearchProject>>({});
   const [saveFailed, setSaveFailed] = useState(false);
+  const [conflicts, setConflicts] = useState<string[]>([]);
+  // Last server version this tab has seen; local `version` runs ahead of it.
+  const serverVersions = useRef<Record<string, number>>({});
+  const saveQueues = useRef<Record<string, Promise<unknown>>>({});
+  const adoptServer = useCallback((list: ResearchProject[]) => {
+    list.forEach(p => { serverVersions.current[p.id] = p.version; });
+  }, []);
+  // One write at a time per project, so this tab never conflicts with itself.
+  const enqueue = useCallback(<T,>(projectId: string, write: () => Promise<T>): Promise<T> => {
+    const next = (saveQueues.current[projectId] ?? Promise.resolve()).then(write, write);
+    saveQueues.current[projectId] = next.catch(() => undefined);
+    return next;
+  }, []);
   const hasUnsavedChanges = saveFailed || Object.keys(unsaved).length > 0;
 
   useEffect(() => {
@@ -278,6 +293,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const dismissSaveError = useCallback(() => {
     setSaveFailed(false);
     setUnsaved({});
+    setConflicts([]);
   }, []);
 
   const [simulationResults, setSimulationResults] = useState<Record<string, SimulationResult>>({});
@@ -354,6 +370,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       const backendProjects = await apiListProjects();
       if (backendProjects && backendProjects.length > 0) {
+        adoptServer(backendProjects);
         setProjects(backendProjects);
         setActiveProjectState(prev => (
           prev && backendProjects.some(item => item.id === prev.id) ? prev : backendProjects[0]
@@ -396,6 +413,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       const backendProjects = await apiListProjects();
       if (backendProjects && backendProjects.length > 0) {
+        adoptServer(backendProjects);
         setProjects(backendProjects);
         setActiveProjectState(backendProjects[0]);
       } else {
@@ -443,6 +461,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!backendProj) {
         throw new Error('Could not create project on server');
       }
+      adoptServer([backendProj]);
       setProjects(prev => {
         if (prev.length === 0) track(FUNNEL_EVENTS.createFirstProject);
         return [backendProj, ...prev.filter(item => item.id !== backendProj.id)];
@@ -460,18 +479,33 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setProjects(prev => [newProject, ...prev]);
     setActiveProjectState(newProject);
     return newProject;
-  }, [isSecureMode, user]);
+  }, [isSecureMode, user, adoptServer]);
 
   // Server saves are optimistic: the screen changes first, so a failed request
   // must be surfaced or the researcher believes the work is stored.
-  const persistProject = useCallback(async (proj: ResearchProject) => {
-    const saved = await apiUpdateProject(proj);
+  const persistProject = useCallback((proj: ResearchProject) => enqueue(proj.id, async () => {
+    const saved = await apiUpdateProject(proj, serverVersions.current[proj.id]);
+    if (saved === 'conflict') {
+      setConflicts(prev => (prev.includes(proj.id) ? prev : [...prev, proj.id]));
+    } else if (saved) {
+      adoptServer([saved]);
+    }
     setUnsaved(prev => {
-      if (!saved) return { ...prev, [proj.id]: proj };
+      if (!saved || saved === 'conflict') return { ...prev, [proj.id]: proj };
       const { [proj.id]: _done, ...rest } = prev;
       return rest;
     });
-  }, []);
+  }), [enqueue, adoptServer]);
+
+  // Discards this tab's refused edits in favour of what is on the server.
+  const loadLatest = useCallback(async () => {
+    const latest = await apiListProjects();
+    if (!latest) return;
+    adoptServer(latest);
+    setProjects(latest);
+    setActiveProjectState(prev => latest.find(p => p.id === prev?.id) ?? latest[0] ?? null);
+    dismissSaveError();
+  }, [adoptServer, dismissSaveError]);
 
   const retryUnsaved = useCallback(async () => {
     await Promise.all(Object.values(unsaved).map(persistProject));
@@ -489,10 +523,11 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // The server builds the revision (hash, timestamp, snapshot); adopt its copy.
   const registerPreRegistration = useCallback(async (projectId: string) => {
-    const saved = await apiRegisterPreRegistration(projectId);
+    const saved = await enqueue(projectId, () => apiRegisterPreRegistration(projectId));
+    adoptServer([saved]);
     setProjects(prev => prev.map(p => p.id === saved.id ? saved : p));
     setActiveProjectState(prev => (prev?.id === saved.id ? saved : prev));
-  }, []);
+  }, [enqueue, adoptServer]);
 
   const deleteProject = useCallback((id: string) => {
     setProjects(prev => {
@@ -566,9 +601,15 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     if (isSecureMode && user) {
-      if (!await apiUpdateProjectWorkflowProfile(projectId, payload)) setSaveFailed(true);
+      await enqueue(projectId, async () => {
+        const saved = await apiUpdateProjectWorkflowProfile(projectId, payload);
+        if (!saved) setSaveFailed(true);
+        // A jump of more than our own write means someone else saved: keep the old
+        // base so the next full save is refused rather than overwriting theirs.
+        else if (saved.version === serverVersions.current[projectId] + 1) adoptServer([saved]);
+      });
     }
-  }, [isSecureMode, user]);
+  }, [isSecureMode, user, enqueue, adoptServer]);
 
   return (
     <ProjectContext.Provider value={{
@@ -581,6 +622,8 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       registerPreRegistration,
       hasUnsavedChanges,
       retryUnsaved,
+      hasSaveConflict: conflicts.length > 0,
+      loadLatest,
       dismissSaveError,
       theme,
       toggleTheme,
