@@ -39,7 +39,8 @@ import {
   Ruler,
   BarChart3,
   Search,
-  GraduationCap
+  GraduationCap,
+  Users
 } from 'lucide-react';
 import { GuidedFlowSidebar } from '../features/guided-flow/GuidedFlowSidebar';
 import { SupervisorPanel } from '../features/comments/SupervisorPanel';
@@ -164,6 +165,7 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
           items: [
             { id: 'lifecycle', labelAr: 'مركز قيادة المشروع', labelEn: 'Project Command Center', icon: GitBranch },
             { id: 'newStudyDesign', labelAr: 'مساحة تصميم الدراسة', labelEn: 'Study design workspace', icon: FolderGit2 },
+            { id: 'researchTeam', labelAr: 'فريق البحث', labelEn: 'Research Team', icon: Users },
             { id: 'researchOffice', labelAr: 'عمليات مكتب البحث', labelEn: 'Research office', icon: Briefcase },
             { id: 'thesisOperations', labelAr: 'تشغيل الرسالة العلمية', labelEn: 'Thesis operations', icon: GraduationCap },
             { id: 'graduateStudies', labelAr: 'عمليات الدراسات العليا', labelEn: 'Graduate Studies', icon: ClipboardList },
@@ -396,6 +398,7 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
       newStudyDesign: { ar: 'تصميم الدراسة', en: 'Study Design' },
       researchCommandCenter: { ar: 'البحث العلمي', en: 'Research' },
       researchOffice: { ar: 'البحث العلمي', en: 'Research' },
+      researchTeam: { ar: 'البحث العلمي', en: 'Research' },
       peerReview: { ar: 'التحكيم العلمي', en: 'Peer Review' },
       export: { ar: 'النشر العلمي', en: 'Publishing' },
       progress: { ar: 'البحث العلمي', en: 'Research' },
@@ -443,6 +446,7 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
       newStudyDesign: { ar: 'مساحة تصميم الدراسة', en: 'Study Design Workspace' },
       researchCommandCenter: { ar: 'مركز قيادة التصميم', en: 'Design Command Center' },
       researchOffice: { ar: 'عمليات مكتب البحث', en: 'Research Office' },
+      researchTeam: { ar: 'فريق البحث', en: 'Research Team' },
       peerReview: { ar: 'تحكيم الأبحاث العلمية', en: 'Peer Review' },
       export: { ar: 'تصدير التقرير المنهجي', en: 'Export Blueprint' },
       progress: { ar: 'تقدم البحث', en: 'Research Progress' },

@@ -574,7 +574,7 @@ export const PromotionDashboard: React.FC = () => {
                         </div>
                       </div>
                       <div className="flex justify-between text-caption text-[var(--ds-text-muted)] font-semibold">
-                        <span>{journal} ({rank})</span>
+                        <span>{journal} ({rank}) · {isAr ? 'تصنيف أدخله المتقدم ولم يُتحقق منه' : 'Rank self-declared, not verified'}</span>
                         <span className="uppercase">{role}</span>
                       </div>
                     </div>

@@ -326,7 +326,16 @@ def approve_protocol(project_id: str, protocol_id: str, db: Session = Depends(ge
 @router.get("/projects/{project_id}/team")
 def project_team(project_id: str, db: Session = Depends(get_db), context: TenantContext = Depends(get_tenant_context)):
     project = _authorized_project(db, project_id, context)
-    return {"project_id": project.id, "owner_id": project.userId, "members": list_project_members(db, project)}
+    owner = db.query(models.User).filter(models.User.id == project.userId).first()
+    relation = rd.member_relationship(db, project, context.user.id)
+    return {
+        "project_id": project.id,
+        "owner_id": project.userId,
+        "owner_username": owner.username if owner else None,
+        "current_relation": relation,
+        "can_manage": relation in {"OWNER", "PI"},
+        "members": list_project_members(db, project),
+    }
 
 
 @router.post("/projects/{project_id}/team", status_code=201)
@@ -335,9 +344,18 @@ def add_team_member(project_id: str, payload: MemberAddRequest, db: Session = De
     relation = rd.member_relationship(db, project, context.user.id)
     if relation not in {"OWNER", "PI"}:
         raise HTTPException(403, "Only the project owner or PI may assign team members")
-    target = db.query(models.User).filter(models.User.id == payload.user_id).first()
+    target = db.query(models.OrganizationMembership).filter(
+        models.OrganizationMembership.organization_id == context.organization.id,
+        models.OrganizationMembership.user_id == payload.user_id,
+        models.OrganizationMembership.status == "ACTIVE",
+    ).first()
     if not target:
-        raise HTTPException(404, "User not found")
+        raise HTTPException(404, "User is not an active member of this organization")
+    if payload.user_id == project.userId:
+        raise HTTPException(409, "The project owner is already on the team")
+    unknown = set(payload.assigned_sections or []) - set(SECTION_NAMES.values())
+    if unknown:
+        raise HTTPException(422, f"Unknown sections: {', '.join(sorted(unknown))}")
     if payload.relationship.upper() == "PI" and context.user.id != payload.user_id:
         member_count = db.query(models.ResearchProjectMember).filter(
             models.ResearchProjectMember.project_id == project.id,

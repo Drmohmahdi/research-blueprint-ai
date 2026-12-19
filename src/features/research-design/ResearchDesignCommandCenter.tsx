@@ -430,6 +430,13 @@ export const ResearchDesignCommandCenter: React.FC<ResearchDesignCommandCenterPr
           <h3 id="rdcc-team" className="text-h3 text-[var(--ds-text-secondary)] uppercase">
             {t('فريق المشروع', 'Project Team')}
           </h3>
+          <button
+            type="button"
+            onClick={() => navigate(`/app/research/projects/${encodeURIComponent(projectId)}/team`)}
+            className="px-3 py-1.5 rounded-lg bg-[var(--ds-primary)] text-white text-xs font-bold"
+          >
+            {t('إدارة الفريق', 'Manage team')}
+          </button>
           {(data.team ?? []).length === 0 ? (
             <p className="text-caption text-[var(--ds-text-secondary)]">{t('لا يوجد أعضاء إضافيون.', 'No additional members.')}</p>
           ) : (

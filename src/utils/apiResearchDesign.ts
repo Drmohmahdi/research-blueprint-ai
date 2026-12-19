@@ -92,3 +92,24 @@ export async function apiResearchDesignMethodology(projectId: string): Promise<a
   if (!res.ok) throw new Error(`Methodology recommendation failed (${res.status})`);
   return res.json();
 }
+
+export interface ResearchTeamData {
+  owner_id: string;
+  owner_username: string | null;
+  can_manage: boolean;
+  members: Array<{ id: string; user_id: string; username: string | null; relationship: string; assigned_sections: string[] | null }>;
+}
+
+async function teamRequest(projectId: string, suffix: string, body?: unknown) {
+  const res = await fetch(`${API_BASE_URL}/research-design/projects/${encodeURIComponent(projectId)}/team${suffix}`, body
+    ? { method: 'POST', headers: getHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }
+    : { headers: getHeaders() });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+export const apiResearchTeam = (projectId: string): Promise<ResearchTeamData> => teamRequest(projectId, '');
+export const apiAddTeamMember = (projectId: string, body: { user_id: string; relationship: string; assigned_sections?: string[] }) =>
+  teamRequest(projectId, '', body);
+export const apiRemoveTeamMember = (projectId: string, body: { user_id: string; relationship: string }) =>
+  teamRequest(projectId, '/remove', body);

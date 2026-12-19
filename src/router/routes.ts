@@ -86,6 +86,7 @@ export const ROUTES = {
   NEW_STUDY_DESIGN_STEP: '/app/research/projects/:projectId/design/:stepId',
   RESEARCH_COMMAND_CENTER: '/app/research/projects/:projectId/command-center',
   RESEARCH_OFFICE:        '/app/research/research-office',
+  RESEARCH_TEAM:          '/app/research/projects/:projectId/team',
 
 
   // Dynamic Workspace Routes
@@ -137,6 +138,7 @@ export const VIEW_TO_PATH: Record<string, string> = {
   peerReviewAssignments: ROUTES.PEER_REVIEW_ASSIGNMENTS,
   researchCommandCenter: ROUTES.RESEARCH_COMMAND_CENTER,
   researchOffice:     ROUTES.RESEARCH_OFFICE,
+  researchTeam:       ROUTES.RESEARCH_TEAM,
   visibility:         ROUTES.VISIBILITY,
   visibilityAudit:    ROUTES.VISIBILITY_AUDIT,
   visibilityPlan:     ROUTES.VISIBILITY_PLAN,
@@ -182,6 +184,7 @@ export function viewFromPathname(pathname: string): string {
   if (PATH_TO_VIEW[pathname]) return PATH_TO_VIEW[pathname];
   if (/^\/app\/research\/projects\/[^/]+\/design/.test(pathname)) return 'newStudyDesign';
   if (/^\/app\/research\/projects\/[^/]+\/command-center/.test(pathname)) return 'researchCommandCenter';
+  if (/^\/app\/research\/projects\/[^/]+\/team/.test(pathname)) return 'researchTeam';
   if (/^\/app\/assets\/[^/]+/.test(pathname)) return 'assets';
   if (pathname.includes('/paths/seminar-proposal')) return 'seminarProposal';
   if (pathname.includes('/paths/thesis-defense')) return 'thesisDefense';

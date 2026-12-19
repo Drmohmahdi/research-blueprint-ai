@@ -979,6 +979,31 @@ def test_api_collaboration_and_idor(api_domain):
     assert cross.status_code in {403, 404}
 
 
+def test_api_team_listing_and_assignment_limits(api_domain):
+    d = api_domain
+    url = f"/api/research-design/projects/{d.project.id}/team"
+    listing = client.get(url, headers=d.owner_headers)
+    assert listing.status_code == 200, listing.text
+    assert listing.json()["can_manage"] is True
+    assert listing.json()["owner_username"] == d.owner.username
+
+    outsider, _ = create_test_tenant(d.db, f"api_team_out_{d.suffix}", f"org_team_out_{d.suffix}")
+    refused = client.post(url, json={"user_id": outsider.id, "relationship": "CO_RESEARCHER"}, headers=d.owner_headers)
+    assert refused.status_code == 404
+    owner = client.post(url, json={"user_id": d.owner.id, "relationship": "CO_RESEARCHER"}, headers=d.owner_headers)
+    assert owner.status_code == 409
+    bad = client.post(url, json={"user_id": d.colleague.id, "relationship": "RESEARCH_ASSISTANT",
+                                 "assigned_sections": ["nope"]}, headers=d.owner_headers)
+    assert bad.status_code == 422
+
+    added = client.post(url, json={"user_id": d.colleague.id, "relationship": "RESEARCH_ASSISTANT",
+                                   "assigned_sections": ["sampling"]}, headers=d.owner_headers)
+    assert added.status_code == 201, added.text
+    seen = client.get(url, headers=d.col_headers).json()
+    assert seen["can_manage"] is False
+    assert seen["members"][0]["assigned_sections"] == ["sampling"]
+
+
 def test_api_research_office_operations_privacy(api_domain):
     d = api_domain
     # Colleague is a RESEARCHER, not admin → denied

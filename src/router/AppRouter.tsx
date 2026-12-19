@@ -77,6 +77,7 @@ const OrganizationSwitcher      = lazy(() => import('../features/saas/Organizati
 const BillingDashboard          = lazy(() => import('../features/saas/BillingDashboard').then(m => ({ default: m.BillingDashboard })));
 const OrganizationAuditPanel     = lazy(() => import('../features/saas/OrganizationAuditPanel').then(m => ({ default: m.OrganizationAuditPanel })));
 const NewStudyDesignWorkspace   = lazy(() => import('../features/saas/NewStudyDesignWorkspace').then(m => ({ default: m.NewStudyDesignWorkspace })));
+const ResearchTeam = lazy(() => import('../features/research-design/ResearchTeam').then(m => ({ default: m.ResearchTeam })));
 const ResearchDesignCommandCenter = lazy(() => import('../features/research-design/ResearchDesignCommandCenter').then(m => ({ default: m.ResearchDesignCommandCenter })));
 const ResearchOfficeOperations    = lazy(() => import('../features/research-design/ResearchOfficeOperations').then(m => ({ default: m.ResearchOfficeOperations })));
 const SeminarProposalWorkspace  = lazy(() => import('../features/saas/SeminarProposalWorkspace').then(m => ({ default: m.SeminarProposalWorkspace })));
@@ -216,6 +217,7 @@ export const AppRouter: React.FC = () => {
       <Route path={ROUTES.NEW_STUDY_DESIGN} element={<SafeRoute><NewStudyDesignWorkspace /></SafeRoute>} />
       <Route path={ROUTES.NEW_STUDY_DESIGN_STEP} element={<SafeRoute><NewStudyDesignWorkspace /></SafeRoute>} />
       <Route path={ROUTES.RESEARCH_COMMAND_CENTER} element={<SafeRoute><ResearchDesignCommandCenter /></SafeRoute>} />
+      <Route path={ROUTES.RESEARCH_TEAM} element={<SafeRoute><ResearchTeam /></SafeRoute>} />
       <Route path={ROUTES.RESEARCH_OFFICE} element={<SafeRoute><ResearchOfficeOperations /></SafeRoute>} />
 
       {/* Seminar Proposal Path Routes */}
