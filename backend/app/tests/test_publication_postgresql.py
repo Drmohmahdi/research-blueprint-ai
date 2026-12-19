@@ -33,7 +33,7 @@ def make_ready_version_with_journal(d, extra_author=None):
         "title": f"Journal {v['id']}", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -292,7 +292,7 @@ def test_pg_concurrent_identical_shortlist_upsert_does_not_duplicate(domain):
         "title": f"Race Journal {d.suffix}", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     barrier = threading.Barrier(2)
     results, errors = [], []

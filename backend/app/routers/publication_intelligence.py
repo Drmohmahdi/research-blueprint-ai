@@ -1,9 +1,10 @@
+import datetime
 import json
 import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -42,6 +43,19 @@ class JournalCreate(BaseModel):
     retrieved_at: str
     verified_at: str | None = None
     stale_after: str
+
+
+class JournalRow(BaseModel):
+    title: str = Field(min_length=2, max_length=300)
+    issn: str | None = None
+    eissn: str | None = None
+    publisher: str | None = Field(default=None, max_length=300)
+    quartile: Literal["Q1", "Q2", "Q3", "Q4"] | None = None
+
+
+class JournalImport(BaseModel):
+    source: str = Field(min_length=2, max_length=100)
+    rows: list[dict[str, Any]] = Field(min_length=1, max_length=2000)
 
 
 class MatchRequest(BaseModel):
@@ -151,17 +165,66 @@ def update_section(asset_id: str, version_id: str, section_key: str, body: Secti
     db.commit(); return {"key": section.section_key, "status": section.status}
 
 
+def require_catalog_admin(ctx: TenantContext) -> None:
+    # The catalog is shared by every organization, and anyone who registers owns
+    # their own organization, so organization roles cannot authorize writes.
+    if not ctx.is_global_admin:
+        raise HTTPException(403, "Journal catalog administration is restricted to platform administrators")
+
+
+def journal_key(title: str, issn: str | None, eissn: str | None) -> str:
+    return issn or eissn or "title:" + " ".join(title.lower().split())
+
+
 @router.get("/journals")
-def list_journals(db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
-    rows = db.query(models.PublicationJournal).order_by(models.PublicationJournal.title.asc()).limit(200).all()
-    return [{"id": item.id, "title": item.title, "issn": item.issn, "publisher": item.publisher} for item in rows]
+def list_journals(q: str | None = None, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
+    query = db.query(models.PublicationJournal)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(models.PublicationJournal.title.ilike(term) | models.PublicationJournal.issn.ilike(term))
+    rows = query.order_by(models.PublicationJournal.title.asc()).limit(200).all()
+    return [{"id": item.id, "title": item.title, "issn": item.issn, "publisher": item.publisher, "quartile": (item.metadata_json or {}).get("quartile"), "source": item.provider_name, "retrieved_at": item.retrieved_at} for item in rows]
+
+
+@router.post("/journals/import")
+def import_journals(body: JournalImport, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
+    """Add or update catalog journals from a named source. Bad rows are reported, the rest are saved."""
+    require_catalog_admin(ctx)
+    stamp = now()
+    stale = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=365)).isoformat()
+    created, updated, errors = 0, 0, []
+    seen: dict[str, models.PublicationJournal] = {}
+    for number, raw in enumerate(body.rows, start=1):
+        try:
+            row = JournalRow.model_validate(raw)
+            issn, eissn = canonical_issn(row.issn), canonical_issn(row.eissn)
+        except (ValidationError, HTTPException) as exc:
+            reason = exc.detail if isinstance(exc, HTTPException) else f"Invalid {exc.errors()[0]['loc'][0]}"
+            errors.append({"row": number, "reason": reason})
+            continue
+        key = journal_key(row.title, issn, eissn)
+        item = seen.get(key) or db.query(models.PublicationJournal).filter(models.PublicationJournal.canonical_key == key).first()
+        if item is None:
+            item = models.PublicationJournal(id=f"journal-{uuid.uuid4()}", canonical_key=key, metadata_json={})
+            db.add(item)
+            created += 1
+        elif key not in seen:
+            updated += 1
+        seen[key] = item
+        item.title, item.issn, item.eissn = row.title, issn, eissn
+        item.publisher = row.publisher or item.publisher
+        if row.quartile:
+            item.metadata_json = {**(item.metadata_json or {}), "quartile": row.quartile}
+        item.provider_name, item.retrieved_at, item.verified_at, item.stale_after = body.source.strip(), stamp, stamp, stale
+    db.commit()
+    return {"created": created, "updated": updated, "errors": errors[:50], "error_count": len(errors)}
 
 
 @router.post("/journals", status_code=201)
 def add_journal(body: JournalCreate, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
-    if (ctx.role or "").upper() not in {"OWNER", "ORGANIZATION_ADMIN"}: raise HTTPException(403, "Journal catalog administration is not permitted")
+    require_catalog_admin(ctx)
     issn, eissn = canonical_issn(body.issn), canonical_issn(body.eissn)
-    key = issn or eissn or "title:" + " ".join(body.title.lower().split())
+    key = journal_key(body.title, issn, eissn)
     existing = db.query(models.PublicationJournal).filter(models.PublicationJournal.canonical_key == key).first()
     if existing: raise HTTPException(409, "Journal already exists")
     item = models.PublicationJournal(id=f"journal-{uuid.uuid4()}", canonical_key=key, title=body.title, issn=issn, eissn=eissn, publisher=body.publisher, metadata_json=body.metadata, provider_name=body.provider_name, provider_record_id=body.provider_record_id, retrieved_at=body.retrieved_at, verified_at=body.verified_at, stale_after=body.stale_after)

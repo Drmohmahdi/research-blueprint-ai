@@ -329,7 +329,7 @@ def test_13_journal_match_explainable(domain):
                      "indexing": ["Scopus"], "open_access": True,
                      "apc": {"amount": 1500, "currency": "USD", "source": "provider", "retrieved_at": stamp()}},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     assert j.status_code == 201, j.text
     jid = j.json()["id"]
     matches = client.post(f"/api/publication-intelligence/assets/{d.asset.id}/versions/{v['id']}/matches",
@@ -354,7 +354,7 @@ def test_14_unknown_metric_not_zero(domain):
         "title": "Minimal Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     matches = client.post(f"/api/publication-intelligence/assets/{d.asset.id}/versions/{v['id']}/matches",
                           json={"journal_ids": [jid], "preferences": {"language": "en"}},
@@ -376,7 +376,7 @@ def test_15_journal_metric_integrity(domain):
         "title": "Suspicious Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"], "scope_match": 100, "topic_match": 100},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     matches = client.post(f"/api/publication-intelligence/assets/{d.asset.id}/versions/{v['id']}/matches",
                           json={"journal_ids": [jid], "preferences": {}}, headers=d.owner_h)
@@ -394,7 +394,7 @@ def test_16_human_journal_selection(domain):
         "title": "Human Select Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     # Shortlist is a human action
     r = client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
@@ -412,7 +412,7 @@ def test_17_incomplete_submission_blocked(domain):
         "title": "Blocked Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -439,7 +439,7 @@ def test_18_exact_version_submission(domain):
         "title": "Exact Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -481,7 +481,7 @@ def test_20_accepted_not_published(domain):
         "title": "Lifecycle Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -667,7 +667,7 @@ def test_35_organization_admin_cannot_approve_or_record_submission(domain):
         "title": "Admin Boundary Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -708,7 +708,7 @@ def test_36_corresponding_author_non_owner_can_approve_submission(domain):
         "title": "Corresponding Author Journal", "publisher": "P",
         "metadata": {"article_types": ["ORIGINAL_RESEARCH"]},
         "provider_name": "TEST_PROVIDER", "retrieved_at": stamp(), "stale_after": "2030-01-01T00:00:00Z",
-    }, headers=d.admin_h)
+    }, headers=d.plat_h)
     jid = j.json()["id"]
     client.put(f"/api/publication-intelligence/assets/{d.asset.id}/shortlist",
                json={"journal_id": jid, "position": "PRIMARY"}, headers=d.owner_h)
@@ -716,3 +716,24 @@ def test_36_corresponding_author_non_owner_can_approve_submission(domain):
                     json={"journal_id": jid, "manuscript_version_id": v["id"],
                           "package_snapshot": {"files": ["f1"]}}, headers=d.co_h)
     assert r.status_code == 201, r.text
+
+
+def test_journal_catalog_import_is_platform_only_and_upserts(domain):
+    d = domain
+    url = "/api/publication-intelligence/journals/import"
+    title = f"Imported Journal {d.suffix}"
+    body = {"source": "University list 2026", "rows": [
+        {"title": title, "quartile": "Q2"},
+        {"title": "Broken ISSN", "issn": "1234-0000"},
+        {"title": "Broken quartile", "quartile": "Q9"},
+    ]}
+    for headers in (d.owner_h, d.admin_h):
+        assert client.post(url, json=body, headers=headers).status_code == 403
+
+    first = client.post(url, json=body, headers=d.plat_h)
+    assert first.status_code == 200, first.text
+    assert (first.json()["created"], first.json()["error_count"]) == (1, 2)
+    again = client.post(url, json={"source": "University list 2027", "rows": [{"title": title, "quartile": "Q1"}]}, headers=d.plat_h)
+    assert (again.json()["created"], again.json()["updated"]) == (0, 1)
+    found = client.get("/api/publication-intelligence/journals", params={"q": d.suffix}, headers=d.owner_h).json()
+    assert [(j["quartile"], j["source"]) for j in found] == [("Q1", "University list 2027")]

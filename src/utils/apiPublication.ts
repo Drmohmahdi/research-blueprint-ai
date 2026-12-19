@@ -52,3 +52,21 @@ export async function apiCreatePublicationSubmission(assetId: string, payload: {
   if (!res.ok) return null;
   return res.json();
 }
+
+export interface CatalogJournal { id: string; title: string; issn: string | null; publisher: string | null; quartile: string | null; source: string; retrieved_at: string }
+export interface JournalImportResult { created: number; updated: number; error_count: number; errors: Array<{ row: number; reason: string }> }
+
+export async function apiSearchJournals(q: string): Promise<CatalogJournal[]> {
+  const res = await fetch(`${API_BASE_URL}/publication-intelligence/journals?q=${encodeURIComponent(q)}`, { headers: getHeaders() });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+export async function apiImportJournals(source: string, rows: Array<Record<string, string>>): Promise<JournalImportResult> {
+  const res = await fetch(`${API_BASE_URL}/publication-intelligence/journals/import`, {
+    method: 'POST', headers: getHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ source, rows }),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}

@@ -196,7 +196,7 @@ export const PublicationCommandCenter: React.FC = () => {
               <span className="text-xs font-bold">{item.position}</span>
             </div>
           ))}
-          {journals.length === 0 ? <p className="text-caption text-[var(--ds-text-muted)]">{ar ? 'كتالوج المجلات فارغ حتى يضيفه مدير المؤسسة.' : 'The journal catalog is empty until an organization admin adds titles.'}</p> : (
+          {journals.length === 0 ? <p className="text-caption text-[var(--ds-text-muted)]">{ar ? 'كتالوج المجلات فارغ حتى يضيفه مدير المنصة.' : 'The journal catalog is empty until a platform administrator adds titles.'}</p> : (
             <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={e => { e.preventDefault(); void shortlist(); }}>
               <label className="block flex-1 text-sm font-bold">{ar ? 'مجلة من الكتالوج' : 'Catalog journal'}
                 <select value={selectedJournal} onChange={e => setSelectedJournal(e.target.value)} className="mt-2 w-full rounded-xl border border-[var(--ds-border-default)] bg-[var(--ds-surface-secondary)] p-3">

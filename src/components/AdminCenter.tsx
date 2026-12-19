@@ -14,6 +14,7 @@ import { SuperAdminDashboard } from '../features/saas/SuperAdminDashboard';
 import { BillingDashboard } from '../features/saas/BillingDashboard';
 import { OrganizationSwitcher } from '../features/saas/OrganizationSwitcher';
 import { MarketingLeadsPanel } from './MarketingLeadsPanel';
+import { JournalsAdminPanel } from './JournalsAdminPanel';
 import { SmokeTestDashboard } from './SmokeTestDashboard';
 import { DEFAULT_FEATURE_FLAGS, applyFeatureFlagOverrides } from '../utils/featureFlags';
 import { apiGetAdminSettings, apiUpdateAdminSettings, apiGetSystemStatus } from '../utils/api';
@@ -21,7 +22,7 @@ import type { SystemStatusResponse } from '../utils/api';
 
 export const AdminCenter: React.FC = () => {
   const { language } = useProject();
-  const [activeTab, setActiveTab] = useState<'leads' | 'users' | 'config' | 'orgs' | 'billing' | 'audits' | 'diagnostics'>('leads');
+  const [activeTab, setActiveTab] = useState<'leads' | 'journals' | 'users' | 'config' | 'orgs' | 'billing' | 'audits' | 'diagnostics'>('leads');
 
   // ── Real data from the API ──
   const [status, setStatus] = useState<SystemStatusResponse | null>(null);
@@ -140,6 +141,7 @@ export const AdminCenter: React.FC = () => {
 
   const tabConfig = [
     { id: 'leads' as const, labelAr: 'طلبات التواصل', labelEn: 'Inbound leads', icon: Mail },
+    { id: 'journals' as const, labelAr: 'دليل المجلات', labelEn: 'Journal catalog', icon: FileText },
     { id: 'users' as const, labelAr: 'حسابات المنصة', labelEn: 'Platform users', icon: Users },
     { id: 'config' as const, labelAr: 'إعدادات المنصة', labelEn: 'General Settings', icon: Settings },
     { id: 'orgs' as const, labelAr: 'المستأجرين والأعضاء', labelEn: 'Organizations & Users', icon: Building2 },
@@ -259,6 +261,7 @@ export const AdminCenter: React.FC = () => {
         )}
         {activeTab === 'leads' && <MarketingLeadsPanel language={language} />}
         {activeTab === 'users' && <AdminUsersPanel language={language} />}
+        {activeTab === 'journals' && <JournalsAdminPanel language={language} />}
         {/* Tab 1: Real platform settings */}
         {activeTab === 'config' && (
           loading ? (
