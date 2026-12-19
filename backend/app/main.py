@@ -16,6 +16,7 @@ from .observability import log_event, request_id_context
 from .rate_limit import limiter
 from .services.site_gate import GATE_COOKIE_NAME, get_expected_site_gate_token
 from .services.notifications.email_adapter import configure_email_adapter
+from .services.notifications.worker import notification_worker
 from .routers import projects, analyzer, stats, auth, prediction, comments, organizations, storage, analytics, notifications, academic_foundation, literature, promotions, peer_reviews, external_reviews, reports, billing, search, ai, admin, site_gate, research_data, research_lifecycle, publication_intelligence, thesis_workflow, external_thesis_examiners, research_design, marketing
 
 
@@ -36,7 +37,8 @@ if settings.AUTO_CREATE_TABLES:
 app = FastAPI(
     title="Research Blueprint AI API",
     description="Backend services for Research Blueprint AI (Baseerah Academic Suite)",
-    version="3.0.0"
+    version="3.0.0",
+    lifespan=notification_worker,
 )
 
 # Rate Limit Error Handler

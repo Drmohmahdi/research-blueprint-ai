@@ -737,3 +737,61 @@ def test_promotion_application_submit_and_review_events_integration():
     res_user_notifs = client.get("/api/notifications", headers=headers_user)
     assert res_user_notifs.status_code == 200
     assert any(n["category"] == "PROMOTION" for n in res_user_notifs.json()["items"])
+
+
+def test_failed_events_back_off_and_stop(monkeypatch):
+    import datetime
+    from app import models
+    from app.db import SessionLocal
+    from app.services.notifications import dispatcher
+    from app.services.notifications.dispatcher import MAX_ATTEMPTS, EventDispatcher
+
+    def boom(**_kwargs):
+        raise RuntimeError("resolver down")
+
+    db = SessionLocal()
+    try:
+        # Only the event created below may be due.
+        db.query(models.WorkflowEvent).update({"status": "PROCESSED"})
+        org = db.query(models.Organization).first()
+        stamp = datetime.datetime.now(datetime.UTC).isoformat()
+        event = models.WorkflowEvent(id="evt-backoff", organization_id=org.id, event_type="PROJECT_COMMENT_ADDED",
+                                     aggregate_type="RESEARCH_PROJECT", aggregate_id="none", payload_json={},
+                                     idempotency_key="backoff-key", status="PENDING", attempt_count=0,
+                                     occurred_at=stamp, created_at=stamp)
+        db.add(event)
+        db.commit()
+        monkeypatch.setattr(dispatcher.RecipientResolver, "resolve_recipients", boom)
+
+        assert EventDispatcher.process_pending_events(db) == 0
+        assert (event.status, event.attempt_count) == ("FAILED", 1)
+        assert event.next_attempt_at > stamp
+        # Not due yet, so the next tick leaves it alone.
+        EventDispatcher.process_pending_events(db)
+        assert event.attempt_count == 1
+
+        for _ in range(MAX_ATTEMPTS + 2):
+            event.next_attempt_at = None
+            db.commit()
+            EventDispatcher.process_pending_events(db)
+        assert event.attempt_count == MAX_ATTEMPTS
+    finally:
+        db.close()
+
+
+def test_worker_dispatches_pending_events(monkeypatch):
+    import asyncio
+    from app.services.notifications import worker
+
+    calls = []
+    monkeypatch.setattr(worker, "interval_seconds", lambda: 0.01)
+    monkeypatch.setattr(worker, "dispatch_once", lambda: calls.append(1))
+
+    async def scenario():
+        async with worker.notification_worker(None):
+            await asyncio.sleep(0.2)
+
+    asyncio.run(scenario())
+    assert len(calls) >= 2
+    monkeypatch.undo()
+    assert worker.interval_seconds() == 0

@@ -2,6 +2,7 @@ import datetime
 import uuid
 import logging
 from typing import Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from ... import models
 from .events import (
@@ -14,6 +15,9 @@ from .policy import NotificationPolicy
 from .email_adapter import get_email_adapter, EmailMessage
 
 logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 6
+MAX_RETRY_DELAY_MINUTES = 60
 
 
 class EventDispatcher:
@@ -32,8 +36,9 @@ class EventDispatcher:
             return True
 
         now_str = datetime.datetime.now(datetime.UTC).isoformat()
+        attempt = event.attempt_count + 1
         event.status = EventStatus.PROCESSING.value
-        event.attempt_count += 1
+        event.attempt_count = attempt
         db.flush()
 
         try:
@@ -181,28 +186,41 @@ class EventDispatcher:
         except Exception as e:
             logger.exception(f"EventDispatcher: Failed processing event {event.id}: {e}")
             db.rollback()
-            # Mark event as failed / schedule retry
+            # The rollback also undid the attempt counter: record it again, with a
+            # growing delay so a broken event is not retried forever.
             try:
+                delay = min(2 ** (attempt - 1), MAX_RETRY_DELAY_MINUTES)
                 event.status = EventStatus.FAILED.value
+                event.attempt_count = attempt
+                event.next_attempt_at = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=delay)).isoformat()
                 db.add(event)
                 db.commit()
             except Exception:
-                pass
+                db.rollback()
+                logger.exception("EventDispatcher: could not record the failure")
             return False
 
     @staticmethod
     def process_pending_events(db: Session, limit: int = 50) -> int:
-        """Processes all pending outbox events in chronological order."""
-        query = db.query(models.WorkflowEvent).filter(
-            models.WorkflowEvent.status.in_([EventStatus.PENDING.value, EventStatus.FAILED.value])
-        ).order_by(models.WorkflowEvent.created_at.asc()).limit(limit)
-        if db.bind is not None and db.bind.dialect.name == "postgresql":
-            query = query.with_for_update(skip_locked=True)
-        events = query.all()
-
+        """Processes due outbox events, oldest first. Each event is locked and committed on
+        its own, so concurrent dispatchers never take the same one."""
+        event = models.WorkflowEvent
+        seen: list[str] = []
         processed_count = 0
-        for evt in events:
-            if EventDispatcher.process_event(db, evt):
+        while len(seen) < limit:
+            query = db.query(event).filter(
+                event.status.in_([EventStatus.PENDING.value, EventStatus.FAILED.value]),
+                event.attempt_count < MAX_ATTEMPTS,
+                or_(event.next_attempt_at.is_(None), event.next_attempt_at <= datetime.datetime.now(datetime.UTC).isoformat()),
+                event.id.notin_(seen),
+            ).order_by(event.created_at.asc())
+            if db.bind is not None and db.bind.dialect.name == "postgresql":
+                query = query.with_for_update(skip_locked=True)
+            item = query.first()
+            if item is None:
+                break
+            seen.append(item.id)
+            if EventDispatcher.process_event(db, item):
                 processed_count += 1
 
         return processed_count
