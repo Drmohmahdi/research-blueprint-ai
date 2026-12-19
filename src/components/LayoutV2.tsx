@@ -63,7 +63,10 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
     setLanguage,
     isSecureMode,
     user,
-    logout
+    logout,
+    hasUnsavedChanges,
+    retryUnsaved,
+    dismissSaveError
   } = useProject();
     const canViewBilling = Boolean(user?.permissions?.includes('billing.view'));
     const canViewAudit = Boolean(user?.permissions?.includes('audit.view'));
@@ -879,6 +882,19 @@ export const LayoutV2: React.FC<LayoutV2Props> = ({ children }) => {
           <div className="flex-1 flex min-w-0 gap-4 2xl:gap-6">
             {/* Main content */}
             <div className="flex-1 min-w-0">
+              {hasUnsavedChanges && (
+                <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-danger bg-danger/10 p-3 text-xs font-bold text-danger">
+                  <span className="flex-1 min-w-48">
+                    {language === 'ar' ? 'لم يُحفظ آخر تغيير على الخادم. لا تغلق الصفحة قبل نجاح الحفظ.' : 'Your last change was not saved to the server. Keep this page open until it is saved.'}
+                  </span>
+                  <button type="button" onClick={() => void retryUnsaved()} className="rounded-md bg-action px-3 py-1.5 text-on-action cursor-pointer">
+                    {language === 'ar' ? 'إعادة الحفظ' : 'Retry save'}
+                  </button>
+                  <button type="button" onClick={dismissSaveError} className="underline cursor-pointer">
+                    {language === 'ar' ? 'إخفاء' : 'Dismiss'}
+                  </button>
+                </div>
+              )}
               {children}
             </div>
 

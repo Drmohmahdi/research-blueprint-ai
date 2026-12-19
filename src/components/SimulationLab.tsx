@@ -22,6 +22,7 @@ import {
   Tooltip as RechartsTooltip, 
   CartesianGrid 
 } from 'recharts';
+import { plannedSampleSize, MAX_SIMULATION_SAMPLE } from '../utils/sampleSize';
 
 export const SimulationLab: React.FC = () => {
   const { activeProject, runProjectSimulation, simulationResults, language } = useProject();
@@ -65,12 +66,12 @@ export const SimulationLab: React.FC = () => {
   });
   const result = simulationResults[activeProject.id];
   const hasCurrentResults = Boolean(result && lastRunSignature === currentRunSignature);
-  const configuredSampleSize = activeProject.sampleSettings.populationSize || 60;
-  const simulationSampleSize = Math.min(configuredSampleSize, 80);
-  const sampleSizeNotice = configuredSampleSize > 80
+  const configuredSampleSize = plannedSampleSize(activeProject);
+  const simulationSampleSize = Math.min(configuredSampleSize, MAX_SIMULATION_SAMPLE);
+  const sampleSizeNotice = configuredSampleSize > MAX_SIMULATION_SAMPLE
     ? (language === 'ar'
-      ? `سيُستخدم ${simulationSampleSize} مشاركاً كحد أقصى للمحاكاة المحلية، بينما حجم المشروع ${configuredSampleSize}.`
-      : `The local simulation uses at most ${simulationSampleSize} participants; the project size is ${configuredSampleSize}.`)
+      ? `سيُستخدم ${simulationSampleSize} مشاركاً كحد أقصى للمحاكاة، بينما العينة المخططة ${configuredSampleSize}.`
+      : `The simulation uses at most ${simulationSampleSize} participants; the planned sample is ${configuredSampleSize}.`)
     : (language === 'ar'
       ? `حجم العينة المستخدم في المحاكاة: ${simulationSampleSize} مشاركاً.`
       : `Simulation sample size: ${simulationSampleSize} participants.`);

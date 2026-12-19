@@ -16,40 +16,52 @@ ALLOWED_METRICS = {
 ALLOWED_OPERATORS = {">=", ">", "<=", "<", "==", "!=", "IN"}
 
 
+QUARTILE_POINTS = {"Q1": 20.0, "Q2": 15.0, "Q3": 10.0, "Q4": 5.0}
+JOURNAL_ASSET_TYPES = {"JOURNAL_PAPER", "JOURNAL_ARTICLE"}
+LEAD_ROLES = {"sole", "single", "first", "lead", "principal"}
+
+
+def journal_rank_of(asset: models.ScholarlyAsset) -> str:
+    metadata = asset.metadata_json or {}
+    return str(metadata.get("journal_rank") or metadata.get("rank") or "").strip().upper()
+
+
+def is_unranked_journal_paper(asset: models.ScholarlyAsset) -> bool:
+    return asset.asset_type in JOURNAL_ASSET_TYPES and journal_rank_of(asset) not in QUARTILE_POINTS
+
+
+def author_role_of(asset: models.ScholarlyAsset) -> str:
+    """The owner's own authorship role. Another author's position never counts."""
+    contributors = list(asset.contributors or [])
+    for contributor in contributors:
+        if contributor.user_id and contributor.user_id == asset.owner_user_id:
+            if contributor.author_order == 1:
+                return "sole" if len(contributors) == 1 else "first"
+            return "corresponding" if contributor.is_corresponding_author else "co-author"
+    metadata = asset.metadata_json or {}
+    return str(metadata.get("author_role") or metadata.get("role") or "co-author").strip().lower()
+
+
 def compute_evidence_points(asset: models.ScholarlyAsset, custom_rules: Dict[str, Any] = None) -> float:
     """
     Computes publication points based on journal rank (quartile) and authorship role.
-    Deterministic, explainable calculation.
+    Deterministic, explainable calculation. A journal paper with no recorded
+    quartile earns nothing; other asset types keep the Q3-equivalent base.
     """
-    metadata = asset.metadata_json or {}
-    journal_rank = str(metadata.get("journal_rank") or metadata.get("rank") or "Q3").strip().upper()
-    role = str(metadata.get("author_role") or metadata.get("role") or "first").strip().lower()
+    rank = journal_rank_of(asset)
+    if rank in QUARTILE_POINTS:
+        base_points = QUARTILE_POINTS[rank]
+    elif asset.asset_type in JOURNAL_ASSET_TYPES:
+        base_points = 0.0
+    else:
+        base_points = QUARTILE_POINTS["Q3"]
 
-    # Determine author position from contributors if available
-    if asset.contributors:
-        for c in asset.contributors:
-            if getattr(c, "author_order", None) == 1:
-                role = "first"
-                break
-
-    # Base points by quartile
-    base_points = 10.0
-    if journal_rank == "Q1":
-        base_points = 20.0
-    elif journal_rank == "Q2":
-        base_points = 15.0
-    elif journal_rank == "Q3":
-        base_points = 10.0
-    elif journal_rank == "Q4":
-        base_points = 5.0
-
-    # Role multiplier
-    multiplier = 0.5
+    role = author_role_of(asset)
     if role in ["sole", "single"]:
         multiplier = 1.0
     elif role in ["first", "lead", "principal"]:
         multiplier = 0.75
-    elif role in ["corresponding", "co-author", "coauthor"]:
+    else:
         multiplier = 0.5
 
     return round(float(base_points * multiplier), 2)
@@ -187,7 +199,7 @@ def evaluate_criterion_rule(
     elif metric in ["sole_first_author_count", "lead_author_count"]:
         lead_assets = [
             a for a in assets
-            if str((a.metadata_json or {}).get("author_role") or (a.metadata_json or {}).get("role") or "").strip().lower() in ["sole", "single", "first", "lead", "principal"]
+            if author_role_of(a) in LEAD_ROLES
         ]
         actual_value = float(len(lead_assets))
         points_earned = round(sum(compute_evidence_points(a) for a in lead_assets), 2)
@@ -256,6 +268,11 @@ def evaluate_promotion_application(
     recommendations_ar = []
     recommendations_en = []
     mandatory_satisfied = True
+
+    unranked = sum(1 for asset in selected_assets if is_unranked_journal_paper(asset))
+    if unranked:
+        recommendations_ar.append(f"لم تُحتسب نقاط {unranked} من أبحاث المجلات لعدم تسجيل تصنيف المجلة (Q1–Q4)")
+        recommendations_en.append(f"{unranked} journal paper(s) earned no points: no journal quartile (Q1-Q4) is recorded")
 
     for criterion in criteria:
         res = evaluate_criterion_rule(criterion, selected_assets, application)

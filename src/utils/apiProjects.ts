@@ -49,6 +49,15 @@ export async function apiUpdateProject(project: ResearchProject): Promise<Resear
   return null;
 }
 
+export async function apiRegisterPreRegistration(projectId: string): Promise<ResearchProject> {
+  const res = await fetch(`${API_BASE_URL}/projects/${projectId}/preregistration`, {
+    method: 'POST',
+    headers: getHeaders()
+  });
+  if (!res.ok) throw new Error(`Protocol registration failed (${res.status})`);
+  return res.json();
+}
+
 export async function apiDeleteProject(id: string): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE_URL}/projects/${id}`, {

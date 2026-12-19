@@ -2,6 +2,7 @@ import React from 'react';
 import { Card } from '../../../design-system/components/Card';
 import { AlertTriangle } from 'lucide-react';
 import type { useWorkspaceState } from '../useWorkspaceState';
+import { plannedSampleSize } from '../../../utils/sampleSize';
 
 type WorkspaceState = ReturnType<typeof useWorkspaceState>;
 
@@ -23,7 +24,7 @@ export const WorkspaceRiskPanel: React.FC<WorkspaceRiskPanelProps> = ({ engine }
         : 'Study lacks independent or dependent variable parameters.'
     );
   }
-  if ((activeProject.sampleSettings?.populationSize || 0) < 30) {
+  if (plannedSampleSize(activeProject) < 30) {
     warnings.push(
       language === 'ar' 
         ? 'حجم العينة صغير جداً (N < 30)، مما يعرض النتائج للتحيز الإحصائي.' 

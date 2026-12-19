@@ -61,7 +61,8 @@ export const ScholarlyAssetsList: React.FC = () => {
     visibility: 'PUBLIC',
     source_module: 'FOUNDATION',
     contributors: [],
-    files: []
+    files: [],
+    metadata_json: {}
   });
 
   const [contributorForm, setContributorForm] = useState<any>({
@@ -155,7 +156,8 @@ export const ScholarlyAssetsList: React.FC = () => {
     visibility: 'PUBLIC',
     source_module: 'FOUNDATION',
     contributors: [],
-    files: []
+    files: [],
+    metadata_json: {}
   };
 
   const openAddModal = () => {
@@ -188,7 +190,8 @@ export const ScholarlyAssetsList: React.FC = () => {
       visibility: asset.visibility || 'PUBLIC',
       source_module: asset.source_module || 'FOUNDATION',
       contributors: asset.contributors || [],
-      files: asset.files || []
+      files: asset.files || [],
+      metadata_json: asset.metadata_json || {}
     });
     setShowAddModal(true);
   };
@@ -607,6 +610,36 @@ export const ScholarlyAssetsList: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {/* Used by the promotion engine to compute points */}
+              {newAsset.asset_type === 'JOURNAL_PAPER' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="block text-xs font-bold text-[var(--ds-text-secondary)]">
+                    تصنيف المجلة (للترقية)
+                    <select
+                      value={newAsset.metadata_json?.journal_rank || ''}
+                      onChange={(e) => setNewAsset({ ...newAsset, metadata_json: { ...newAsset.metadata_json, journal_rank: e.target.value || undefined } })}
+                      className="mt-1 w-full px-3 py-2 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] text-[var(--ds-text-primary)] rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]"
+                    >
+                      <option value="">غير مصنف (بلا نقاط)</option>
+                      {['Q1', 'Q2', 'Q3', 'Q4'].map(rank => <option key={rank} value={rank}>{rank}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-bold text-[var(--ds-text-secondary)]">
+                    دورك في التأليف
+                    <select
+                      value={newAsset.metadata_json?.author_role || ''}
+                      onChange={(e) => setNewAsset({ ...newAsset, metadata_json: { ...newAsset.metadata_json, author_role: e.target.value || undefined } })}
+                      className="mt-1 w-full px-3 py-2 bg-[var(--ds-surface-secondary)] border border-[var(--ds-border-subtle)] text-[var(--ds-text-primary)] rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]"
+                    >
+                      <option value="">مؤلف مشارك (الافتراضي)</option>
+                      <option value="sole">مؤلف منفرد</option>
+                      <option value="first">مؤلف أول</option>
+                      <option value="corresponding">مؤلف مراسل</option>
+                    </select>
+                  </label>
+                </div>
+              )}
 
               {/* Titles */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

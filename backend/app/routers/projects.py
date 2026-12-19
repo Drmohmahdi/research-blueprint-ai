@@ -10,6 +10,7 @@ from .. import models, schemas
 from ..services.tenant_context import get_tenant_context, TenantContext
 from ..services.rbac import PERM_PROJECTS_CREATE, PERM_PROJECTS_VIEW, require_permission
 from ..services.sanitization import sanitize_text
+from ..services.preregistration import protocol_hash, protocol_snapshot
 from ..services.research_design import project_access, member_relationship
 from ..rate_limit import limiter
 
@@ -187,9 +188,6 @@ def create_project(
         ethicsFeasibilityPlan=project.ethicsFeasibilityPlan.model_dump() if project.ethicsFeasibilityPlan else None,
         measurementInstruments=[instrument.model_dump() for instrument in project.measurementInstruments or []],
         hypothesisAnalysisPlans=[analysis_plan.model_dump() for analysis_plan in project.hypothesisAnalysisPlans or []],
-        preRegistrationHash=project.preRegistrationHash,
-        preRegistrationLockedAt=project.preRegistrationLockedAt,
-        preRegistrationHistory=[revision.model_dump() for revision in project.preRegistrationHistory or []],
         activePathId=project.activePathId,
         completedSteps=project.completedSteps or [],
         version=1
@@ -317,9 +315,8 @@ def update_project(
     db_project.ethicsFeasibilityPlan = project.ethicsFeasibilityPlan.model_dump() if project.ethicsFeasibilityPlan else None
     db_project.measurementInstruments = [instrument.model_dump() for instrument in project.measurementInstruments or []]
     db_project.hypothesisAnalysisPlans = [analysis_plan.model_dump() for analysis_plan in project.hypothesisAnalysisPlans or []]
-    db_project.preRegistrationHash = project.preRegistrationHash
-    db_project.preRegistrationLockedAt = project.preRegistrationLockedAt
-    db_project.preRegistrationHistory = [revision.model_dump() for revision in project.preRegistrationHistory or []]
+    # Pre-registration fields are deliberately not copied from the client: only
+    # register_preregistration() may write them.
     db_project.version += 1
 
     # Delete existing variables, questions, hypotheses and insert new
@@ -413,6 +410,58 @@ def delete_project(
     db.delete(proj)
     db.commit()
     return None
+
+@router.post("/{project_id}/preregistration", response_model=schemas.ProjectResponse)
+def register_preregistration(
+    project_id: str,
+    db: Session = Depends(get_db),
+    context: TenantContext = Depends(get_tenant_context)
+):
+    """Appends a protocol revision built entirely from the stored project."""
+    db_project = project_access(db, project_id, context)
+    if not db_project:
+        raise HTTPException(status_code=404, detail="Project not found or access denied")
+    _require_project_edit(db, db_project, context)
+
+    snapshot = protocol_snapshot(serialize_project_model(db_project).model_dump(mode="json"))
+    digest = protocol_hash(snapshot)
+    if db_project.preRegistrationHash == digest:
+        return serialize_project_model(db_project)
+
+    history = list(db_project.preRegistrationHistory or [])
+    if not history and db_project.preRegistrationHash and db_project.preRegistrationLockedAt:
+        # Record locked before revision history existed: keep it in the trail.
+        history.append({
+            "id": f"legacy-{db_project.preRegistrationHash}",
+            "protocolVersion": db_project.version,
+            "hash": db_project.preRegistrationHash,
+            "lockedAt": db_project.preRegistrationLockedAt,
+            "protocolSnapshot": {},
+        })
+
+    locked_at = datetime.datetime.now(datetime.UTC).isoformat()
+    db_project.version += 1
+    db_project.preRegistrationHash = digest
+    db_project.preRegistrationLockedAt = locked_at
+    db_project.preRegistrationHistory = history + [{
+        "id": f"{locked_at}-{digest}",
+        "protocolVersion": db_project.version,
+        "hash": digest,
+        "lockedAt": locked_at,
+        "protocolSnapshot": snapshot,
+    }]
+    db.add(models.AuditLog(
+        id=secrets.token_hex(8),
+        userId=context.user.id,
+        organizationId=context.organization.id,
+        action="REGISTER_PROTOCOL",
+        details=f"Registered protocol revision {digest} for project {project_id}",
+        timestamp=locked_at
+    ))
+    db.commit()
+    db.refresh(db_project)
+    return serialize_project_model(db_project)
+
 
 class ProjectWorkflowProfileUpdateRequest(BaseModel):
     activePathId: Optional[str] = None

@@ -529,7 +529,7 @@ export const PromotionDashboard: React.FC = () => {
                   const snap = ev.evidence_snapshot_json || {};
                   const title = snap.title_ar || snap.title_en || 'Scholarly Paper';
                   const journal = snap.journal_name || 'Academic Journal';
-                  const rank = snap.metadata?.journal_rank || snap.metadata?.rank || 'Q3';
+                  const rank = snap.metadata?.journal_rank || snap.metadata?.rank || (isAr ? 'غير مصنف' : 'Unranked');
                   const role = snap.metadata?.author_role || snap.metadata?.role || 'Author';
 
                   return (

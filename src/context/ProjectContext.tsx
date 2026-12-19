@@ -22,6 +22,7 @@ import {
   apiListProjects,
   apiCreateProject,
   apiUpdateProject,
+  apiRegisterPreRegistration,
   apiDeleteProject,
   apiSimulateScores,
   apiLogin,
@@ -35,6 +36,7 @@ import {
 } from '../utils/api';
 import { FUNNEL_EVENTS, track } from '../utils/analytics';
 import { applyFeatureFlagOverrides } from '../utils/featureFlags';
+import { plannedSampleSize, MAX_SIMULATION_SAMPLE } from '../utils/sampleSize';
 
 export interface AuthUser {
   id?: string;
@@ -55,6 +57,10 @@ interface ProjectContextType {
   createProject: (project: Omit<ResearchProject, 'id' | 'version'>) => Promise<ResearchProject>;
   updateProject: (project: ResearchProject) => void;
   deleteProject: (id: string) => void;
+  registerPreRegistration: (projectId: string) => Promise<void>;
+  hasUnsavedChanges: boolean;
+  retryUnsaved: () => Promise<void>;
+  dismissSaveError: () => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   language: 'ar' | 'en';
@@ -258,6 +264,22 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return (saved as 'ar' | 'en') || 'ar';
   });
   
+  const [unsaved, setUnsaved] = useState<Record<string, ResearchProject>>({});
+  const [saveFailed, setSaveFailed] = useState(false);
+  const hasUnsavedChanges = saveFailed || Object.keys(unsaved).length > 0;
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsavedChanges]);
+
+  const dismissSaveError = useCallback(() => {
+    setSaveFailed(false);
+    setUnsaved({});
+  }, []);
+
   const [simulationResults, setSimulationResults] = useState<Record<string, SimulationResult>>({});
 
   // Sync token on startup
@@ -399,6 +421,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const logout = async () => {
     await apiLogout();
+    dismissSaveError();
     setUser(null);
     localStorage.removeItem('rb_user');
     setApiAuthToken(null);
@@ -439,15 +462,37 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return newProject;
   }, [isSecureMode, user]);
 
+  // Server saves are optimistic: the screen changes first, so a failed request
+  // must be surfaced or the researcher believes the work is stored.
+  const persistProject = useCallback(async (proj: ResearchProject) => {
+    const saved = await apiUpdateProject(proj);
+    setUnsaved(prev => {
+      if (!saved) return { ...prev, [proj.id]: proj };
+      const { [proj.id]: _done, ...rest } = prev;
+      return rest;
+    });
+  }, []);
+
+  const retryUnsaved = useCallback(async () => {
+    await Promise.all(Object.values(unsaved).map(persistProject));
+  }, [unsaved, persistProject]);
+
   const updateProject = useCallback((proj: ResearchProject) => {
     const updated = { ...proj, version: proj.version + 1 };
     setProjects(prev => prev.map(p => p.id === proj.id ? updated : p));
     setActiveProjectState(prev => (prev?.id === proj.id ? updated : prev));
 
     if (isSecureMode && user) {
-      void apiUpdateProject(updated);
+      void persistProject(updated);
     }
-  }, [isSecureMode, user]);
+  }, [isSecureMode, user, persistProject]);
+
+  // The server builds the revision (hash, timestamp, snapshot); adopt its copy.
+  const registerPreRegistration = useCallback(async (projectId: string) => {
+    const saved = await apiRegisterPreRegistration(projectId);
+    setProjects(prev => prev.map(p => p.id === saved.id ? saved : p));
+    setActiveProjectState(prev => (prev?.id === saved.id ? saved : prev));
+  }, []);
 
   const deleteProject = useCallback((id: string) => {
     setProjects(prev => {
@@ -460,9 +505,14 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     if (isSecureMode && user) {
-      void apiDeleteProject(id);
+      const removed = projects.find(p => p.id === id);
+      void apiDeleteProject(id).then(ok => {
+        if (ok || !removed) return;
+        setProjects(prev => [removed, ...prev.filter(p => p.id !== id)]);
+        setSaveFailed(true);
+      });
     }
-  }, [isSecureMode, user]);
+  }, [isSecureMode, user, projects]);
 
   const toggleTheme = useCallback(() => {
     setTheme(prev => prev === 'light' ? 'dark' : 'light');
@@ -475,9 +525,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const runProjectSimulation = useCallback(async (params: SimulationParameters): Promise<SimulationResult> => {
     if (!activeProject) throw new Error('No active project to simulate');
     
-    const sampleSize = activeProject.sampleSettings.populationSize 
-      ? Math.min(activeProject.sampleSettings.populationSize, 80)
-      : 60;
+    const sampleSize = Math.min(plannedSampleSize(activeProject), MAX_SIMULATION_SAMPLE);
       
     const result = await apiSimulateScores(sampleSize, params);
     
@@ -518,7 +566,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
 
     if (isSecureMode && user) {
-      await apiUpdateProjectWorkflowProfile(projectId, payload);
+      if (!await apiUpdateProjectWorkflowProfile(projectId, payload)) setSaveFailed(true);
     }
   }, [isSecureMode, user]);
 
@@ -530,6 +578,10 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       createProject,
       updateProject,
       deleteProject,
+      registerPreRegistration,
+      hasUnsavedChanges,
+      retryUnsaved,
+      dismissSaveError,
       theme,
       toggleTheme,
       language,

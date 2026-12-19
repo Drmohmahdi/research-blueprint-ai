@@ -16,6 +16,7 @@ import { Button } from '../design-system/components/Button';
 import { PathPanel } from '../design-system/components/Navigation';
 import { EmptyState } from '../design-system/components/Feedback';
 import { apiResearchDesignSaveSection, apiResearchDesignSection } from '../utils/api';
+import { codeTranscript, themesGroundedIn, type QualitativeTheme } from '../utils/qualitativeCoding';
 
 const redactIdentifiers = (text: string) => {
   let redactionCount = 0;
@@ -28,15 +29,6 @@ const redactIdentifiers = (text: string) => {
   text = redact(/(?:\+?\d[\d\s()-]{6,}\d)/g, '[PHONE REDACTED]');
   return { text, redactionCount };
 };
-
-interface QualitativeTheme {
-  themeAr: string;
-  themeEn: string;
-  codeAr: string;
-  codeEn: string;
-  quoteAr: string;
-  quoteEn: string;
-}
 
 const TRANSCRIPT_PRESETS = [
   {
@@ -100,7 +92,10 @@ export const QualitativeLab: React.FC = () => {
       const coding = section?.data?.qualitative_coding;
       if (!coding) return;
       if (typeof coding.transcript === 'string' && coding.transcript.trim()) setTranscript(coding.transcript);
-      if (Array.isArray(coding.themes) && coding.themes.length) setThemes(coding.themes);
+      if (Array.isArray(coding.themes) && coding.themes.length) {
+        const grounded = themesGroundedIn(String(coding.transcript ?? ''), coding.themes);
+        setThemes(grounded.length ? grounded : null);
+      }
     }).catch(() => undefined);
   }, [persistableProjectId, language]);
 
@@ -115,82 +110,24 @@ export const QualitativeLab: React.FC = () => {
       ? (language === 'ar' ? `تم حجب ${redactionCount} من معرّفات الاتصال قبل الترميز.` : `${redactionCount} contact identifier(s) were redacted before coding.`)
       : '');
     
-    setTimeout(() => {
-      if (runId !== analysisRunId.current) return;
-      const extracted: QualitativeTheme[] = [];
-      const text = sanitizedTranscript.toLowerCase();
-
-      if (text.includes('دافعية') || text.includes('motivation')) {
-        extracted.push({
-          themeAr: 'تعزيز دافعية التعلم والاهتمام الذاتي للطلاب',
-          themeEn: 'Enhancing Learning Motivation and Intrinsic Interest',
-          codeAr: 'الدافعية والاهتمام الموجه',
-          codeEn: 'Motivation & Task Engagement',
-          quoteAr: 'زاد من دافعيتي للتعلم بشكل كبير',
-          quoteEn: 'significantly increased my motivation to learn'
+    const extracted = codeTranscript(sanitizedTranscript);
+    setThemes(extracted);
+    setLoading(false);
+    if (persistableProjectId) {
+      void apiResearchDesignSection(persistableProjectId, 'procedure').then(section => {
+        if (runId !== analysisRunId.current) return undefined;
+        const current = section?.data && typeof section.data === 'object' ? section.data : {};
+        return apiResearchDesignSaveSection(persistableProjectId, 'procedure', {
+          ...current,
+          qualitative_coding: {
+            transcript: sanitizedTranscript,
+            themes: extracted,
+            method: 'keyword_match',
+            saved_at: new Date().toISOString(),
+          },
         });
-      }
-
-      if (text.includes('فهم') || text.includes('معقدة') || text.includes('understand') || text.includes('complex')) {
-        extracted.push({
-          themeAr: 'تبسيط وتفكيك المفاهيم الدراسية الصعبة',
-          themeEn: 'Simplification and Scaffolding of Complex Concepts',
-          codeAr: 'فهم المسائل المعقدة والشروحات التفاعلية',
-          codeEn: 'Conceptual Clarity & Interactive Scaffolding',
-          quoteAr: 'أصبحت أستطيع فهم المسائل المعقدة بسرعة بفضل الشروحات التفاعلية',
-          quoteEn: 'understand complex issues quickly due to interactive explanations'
-        });
-      }
-
-      if (text.includes('تدريب') || text.includes('إدارة الصف') || text.includes('field training') || text.includes('internship')) {
-        extracted.push({
-          themeAr: 'دمج المعارف النظرية بالتطبيق الميداني العملي',
-          themeEn: 'Integrating Theoretical Knowledge with Field Practice',
-          codeAr: 'التدريب الميداني والخبرة العملية',
-          codeEn: 'Field Internship & Applied Skills',
-          quoteAr: 'التدريب الميداني في المدارس الحكومية ساعدني على دمج المهارات النظرية بالواقع',
-          quoteEn: 'Field training in public schools helped me integrate theoretical skills with reality'
-        });
-      }
-
-      if (text.includes('بنية') || text.includes('إنترنت') || text.includes('infrastructure') || text.includes('internet')) {
-        extracted.push({
-          themeAr: 'تحديات البنية التحتية والاتصال بالشبكة في الفصول الذكية',
-          themeEn: 'Infrastructure & Connectivity Challenges in Smart Classrooms',
-          codeAr: 'جاهزية البيئة التعليمية والشبكات',
-          codeEn: 'Classroom Infrastructure & Internet Stability',
-          quoteAr: 'الانقطاع المفاجئ للإنترنت أحياناً يعيق سير الدرس ويسبب تشتتاً',
-          quoteEn: 'sudden internet drops sometimes disrupt the lesson'
-        });
-      }
-
-      if (extracted.length === 0) {
-        extracted.push({
-          themeAr: 'تفاعل عام مع البيئة التعليمية والصفية',
-          themeEn: 'General Classroom Interaction',
-          codeAr: 'تغذية راجعة عامة',
-          codeEn: 'General Feedback',
-          quoteAr: sanitizedTranscript.substring(0, Math.min(50, sanitizedTranscript.length)) + '...',
-          quoteEn: sanitizedTranscript.substring(0, Math.min(50, sanitizedTranscript.length)) + '...'
-        });
-      }
-
-      setThemes(extracted);
-      setLoading(false);
-      if (persistableProjectId) {
-        void apiResearchDesignSection(persistableProjectId, 'procedure').then(section => {
-          const current = section?.data && typeof section.data === 'object' ? section.data : {};
-          return apiResearchDesignSaveSection(persistableProjectId, 'procedure', {
-            ...current,
-            qualitative_coding: {
-              transcript: sanitizedTranscript,
-              themes: extracted,
-              saved_at: new Date().toISOString(),
-            },
-          });
-        }).catch(() => undefined);
-      }
-    }, 1200);
+      }).catch(() => undefined);
+    }
   };
 
   const handleAddVariable = (theme: QualitativeTheme) => {
@@ -258,12 +195,12 @@ export const QualitativeLab: React.FC = () => {
             <span>{language === 'ar' ? 'البحوث النوعية والمختلطة' : 'Qualitative Lab'}</span>
           </div>
           <h2 className="text-h2 text-ink m-0">
-            {language === 'ar' ? 'مختبر ترميز المقابلات النوعية بالذكاء الاصطناعي' : 'Qualitative Interview AI Coding Lab'}
+            {language === 'ar' ? 'مختبر ترميز المقابلات النوعية' : 'Qualitative Interview Coding Lab'}
           </h2>
           <p className="text-caption text-secondary font-medium m-0">
             {language === 'ar' 
-              ? 'حلّل نصوص المقابلات والملاحظات الميدانية واستخرج المحاور. يُحفظ الترميز في إجراءات المشروع ويُكمل مرحلتي البيانات والتحليل النوعي في دورة الحياة.'
-              : 'Analyze open-ended interview transcripts, field notes, and feedback to extract thematic codes. Coding is saved to the project procedure and completes qualitative lifecycle stages.'}
+              ? 'اقتراح أولي للمحاور بمطابقة كلمات مفتاحية محددة، وليس تحليلًا بالذكاء الاصطناعي. راجع كل محور وأكمل الترميز بنفسك. يُحفظ الترميز في إجراءات المشروع ويُكمل مرحلتي البيانات والتحليل النوعي في دورة الحياة.'
+              : 'A first-pass suggestion from a fixed keyword list, not AI analysis. Review every theme and complete the coding yourself. Coding is saved to the project procedure and completes qualitative lifecycle stages.'}
           </p>
         </div>
       </PathPanel>
@@ -376,7 +313,15 @@ export const QualitativeLab: React.FC = () => {
             />
           )}
 
-          {themes && (
+          {themes && themes.length === 0 && (
+            <EmptyState
+              illustration={<ClipboardList size={40} />}
+              title={language === 'ar' ? 'لم تطابق الكلمات المفتاحية أي محور' : 'No theme matched the keyword list'}
+              description={language === 'ar' ? 'هذا لا يعني خلو النص من محاور؛ القائمة المفتاحية محدودة ويلزم ترميزه يدويًا.' : 'This does not mean the transcript has no themes; the keyword list is limited, so code it manually.'}
+            />
+          )}
+
+          {themes && themes.length > 0 && (
             <div className="space-y-6">
               {/* Premium Thematic Theme Cards Layout */}
               <div className="space-y-4">

@@ -51,6 +51,28 @@ def calculate_power_sample_size(
         else:
             return int(math.ceil(factor / (effect_size ** 2)))
 
+def planned_sample_size(settings: Dict[str, Any] | None, study_design: str | None) -> int:
+    """Planned sample (not population) size; mirrors src/utils/sampleSize.ts."""
+    settings = settings or {}
+    if settings.get("plannedSampleSize"):
+        return int(settings["plannedSampleSize"])
+    alpha = settings.get("marginOfError") or 0.05
+    if study_design == "descriptive":
+        z = normal_inverse(1 - (1 - (settings.get("confidenceLevel") or 0.95)) / 2)
+        required = z * z * 0.25 / (alpha * alpha)
+        population = settings.get("populationSize")
+        if population:
+            required = required / (1 + z * z * 0.25 / (alpha * alpha * population))
+        required, groups = math.ceil(required), 1
+    else:
+        test_type = {"correlational": "correlation", "predictive": "correlation",
+                     "single_group_pre_post": "t_test_paired"}.get(study_design or "", "t_test_independent")
+        effect = settings.get("expectedEffectSize") or 0.5
+        required = calculate_power_sample_size(test_type, alpha, settings.get("expectedPower") or 0.8, effect)
+        groups = 2 if test_type == "t_test_independent" else 1
+    attrition = settings.get("expectedAttritionRate") or 0.0
+    return int(math.ceil(math.ceil(required / (1 - attrition)) / groups) * groups)
+
 def run_independent_t_test(group_a: List[float], group_b: List[float]) -> Dict[str, float]:
     n_a, n_b = len(group_a), len(group_b)
     if n_a <= 1 or n_b <= 1:

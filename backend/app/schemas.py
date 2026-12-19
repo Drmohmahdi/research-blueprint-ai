@@ -17,6 +17,8 @@ class SampleSettingsSchema(BaseModel):
     expectedEffectSize: float = 0.5
     expectedAttritionRate: float = 0.15
     groupsCount: float = 2.0
+    # Omitted when unset so that protocol fingerprints of older projects hold.
+    plannedSampleSize: Optional[int] = Field(default=None, ge=1, exclude_if=lambda value: value is None)
 
 
 class VariableSchema(BaseModel):

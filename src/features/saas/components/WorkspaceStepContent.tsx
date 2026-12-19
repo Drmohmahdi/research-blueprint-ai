@@ -8,6 +8,7 @@ import {
   Printer 
 } from 'lucide-react';
 import type { useWorkspaceState } from '../useWorkspaceState';
+import { plannedSampleSize } from '../../../utils/sampleSize';
 
 type WorkspaceState = ReturnType<typeof useWorkspaceState>;
 
@@ -363,7 +364,7 @@ export const WorkspaceStepContent: React.FC<WorkspaceStepContentProps> = ({ engi
                   <div><strong>{language === 'ar' ? 'العنوان:' : 'Title:'}</strong> {language === 'ar' ? activeProject.titleAr : activeProject.titleEn}</div>
                   <div><strong>{language === 'ar' ? 'التصميم المنهجي:' : 'Study Design:'}</strong> {activeProject.studyDesign}</div>
                   <div><strong>{language === 'ar' ? 'عدد المتغيرات:' : 'Variables Count:'}</strong> {activeProject.variables?.length || 0}</div>
-                  <div><strong>{language === 'ar' ? 'حجم العينة المطلوب:' : 'Minimum Sample:'}</strong> {activeProject.sampleSettings?.populationSize || 'N/A'}</div>
+                  <div><strong>{language === 'ar' ? 'حجم العينة المطلوب:' : 'Minimum Sample:'}</strong> {plannedSampleSize(activeProject)}</div>
                 </div>
               </div>
 

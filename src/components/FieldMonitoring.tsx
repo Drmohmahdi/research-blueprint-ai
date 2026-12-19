@@ -8,6 +8,7 @@ import { PathPanel } from '../design-system/components/Navigation';
 import { ROUTES } from '../router/routes';
 import { calculateProtocolHash } from '../utils/protocolIntegrity';
 import { researchStorage } from '../utils/researchStorage';
+import { plannedSampleSize } from '../utils/sampleSize';
 
 type SessionRow = {
   sessionAr: string;
@@ -90,7 +91,7 @@ export const FieldMonitoring: React.FC = () => {
   const [protocolStatus, setProtocolStatus] = useState<'checking' | 'verified' | 'missing' | 'mismatch' | 'unavailable'>('checking');
 
   const projectId = activeProject?.id;
-  const populationTarget = activeProject?.sampleSettings.populationSize || 60;
+  const populationTarget = activeProject ? plannedSampleSize(activeProject) : 60;
   const preregHash = activeProject?.preRegistrationHash;
 
   useEffect(() => {
@@ -149,7 +150,7 @@ export const FieldMonitoring: React.FC = () => {
     return () => { cancelled = true; };
   }, [activeProject, preregHash]);
 
-  const target = activeProject?.sampleSettings.populationSize || 60;
+  const target = activeProject ? plannedSampleSize(activeProject) : 60;
   const progressPercent = Math.min(100, Math.round((enrolled / target) * 100));
   const currentProtocolRows = sessionRows.filter(row => row.protocolHash === activeProject?.preRegistrationHash);
   const fidelityScore = currentProtocolRows.length > 0

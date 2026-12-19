@@ -129,7 +129,7 @@ export const SampleSizeCalc: React.FC = () => {
       ...activeProject,
       sampleSettings: {
         ...activeProject.sampleSettings,
-        populationSize: result.adjusted,
+        plannedSampleSize: result.adjusted,
         marginOfError: alpha,
         confidenceLevel: 1 - alpha,
         expectedPower: power,

@@ -34,6 +34,7 @@ export interface Hypothesis {
 
 export interface SampleSettings {
   populationSize?: number;
+  plannedSampleSize?: number;
   marginOfError: number; // e.g., 0.05
   confidenceLevel: number; // e.g., 0.95
   expectedPower: number; // e.g., 0.80

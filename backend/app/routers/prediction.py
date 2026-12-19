@@ -9,6 +9,7 @@ from app.db import get_db
 from app.models import PredictionRun, PredictionResult, PredictionScenario, HypothesisForecast, PredictionModel, PredictionModelVersion, PredictedObservedComparison, PredictionRecommendation
 from app.services.tenant_context import get_tenant_context, TenantContext, verify_usage_limit, record_usage_event
 from app.services.research_design import project_access
+from ..services.stats_service import planned_sample_size
 from app.services.prediction_service import (
     run_literature_forecast,
     run_pilot_forecast,
@@ -118,7 +119,7 @@ def literature_forecast(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
         
-    sample_size = (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60
+    sample_size = planned_sample_size(project.sampleSettings, project.studyDesign)
     studies_dicts = [s.model_dump() for s in req.studies]
     
     result = run_literature_forecast(studies_dicts, sample_size, req.alpha)
@@ -155,7 +156,7 @@ def dynamic_forecast(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
         
-    sample_size = (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60
+    sample_size = planned_sample_size(project.sampleSettings, project.studyDesign)
     cohort_dicts = [c.model_dump() for c in req.cohort]
     
     result = run_dynamic_forecast(cohort_dicts, sample_size)
@@ -234,7 +235,7 @@ def run_prediction(
     
     # 1. Compute predictions based on selected mode
     if req.forecastMode == "LITERATURE_BASED_FORECAST":
-        sample_size = (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60
+        sample_size = planned_sample_size(project.sampleSettings, project.studyDesign)
         studies_dicts = [s.model_dump() for s in req.studies] if req.studies else []
         res = run_literature_forecast(studies_dicts, sample_size)
         point_est = res["point_estimate"]
@@ -258,7 +259,7 @@ def run_prediction(
         prob_hyp = res["prob_supported"]
     elif req.forecastMode == "IN_STUDY_DYNAMIC_FORECAST":
         cohort_dicts = [c.model_dump() for c in req.cohortData] if req.cohortData else []
-        sample_size = (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60
+        sample_size = planned_sample_size(project.sampleSettings, project.studyDesign)
         res = run_dynamic_forecast(cohort_dicts, sample_size)
         point_est = res["expected_gain"] / 100.0 # Convert gain to standardized effect proxy
         lower = point_est - 0.2
@@ -283,7 +284,7 @@ def run_prediction(
             {"sampleSize": 70, "expectedPower": 0.8, "expectedEffectSize": 0.45, "expectedAttritionRate": 0.15, "observedEffectSize": 0.42, "name": "study5", "isSynthetic": False}
         ]
         features = {
-            "sampleSize": (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60,
+            "sampleSize": planned_sample_size(project.sampleSettings, project.studyDesign),
             "expectedPower": project.sampleSettings.get("expectedPower", 0.8) if project.sampleSettings else 0.8,
             "expectedEffectSize": project.sampleSettings.get("expectedEffectSize", 0.5) if project.sampleSettings else 0.5,
             "expectedAttritionRate": project.sampleSettings.get("expectedAttritionRate", 0.15) if project.sampleSettings else 0.15
@@ -300,7 +301,7 @@ def run_prediction(
         raise HTTPException(status_code=400, detail="Invalid forecastMode")
         
     # Calculate upgraded sub-forecasts
-    sample_size = (project.sampleSettings.get("populationSize") or 60) if project.sampleSettings else 60
+    sample_size = planned_sample_size(project.sampleSettings, project.studyDesign)
     prior_attr = project.sampleSettings.get("expectedAttritionRate", 0.15) if project.sampleSettings else 0.15
     cohort_data_dicts = [c.model_dump() for c in req.cohortData] if req.cohortData else []
 

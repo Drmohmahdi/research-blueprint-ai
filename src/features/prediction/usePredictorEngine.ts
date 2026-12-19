@@ -13,6 +13,7 @@ import {
   localGenerateScenarios
 } from '../../utils/predictionFallback';
 import { researchStorage } from '../../utils/researchStorage';
+import { plannedSampleSize } from '../../utils/sampleSize';
 
 export interface LitStudy {
   effectSize: number;
@@ -186,7 +187,7 @@ export const usePredictorEngine = () => {
       let provenance = "";
       let assumptions: any = {};
 
-      const sample_size = activeProject.sampleSettings?.populationSize || 60;
+      const sample_size = plannedSampleSize(activeProject);
       const prior_attr = activeProject.sampleSettings?.expectedAttritionRate || 0.15;
 
       if (mode === 'LITERATURE_BASED_FORECAST') {

@@ -21,7 +21,7 @@ const getPreRegistrationHistory = (project: ResearchProject): PreRegistrationRev
 };
 
 export const PreRegistration: React.FC = () => {
-  const { activeProject, updateProject, language } = useProject();
+  const { activeProject, updateProject, registerPreRegistration, isSecureMode, user, language } = useProject();
 
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -83,22 +83,26 @@ export const PreRegistration: React.FC = () => {
     setStatus(null);
     setLoading(true);
     try {
-      const hashString = await calculateProtocolHash(activeProject);
-      const lockedAt = new Date().toISOString();
-      const revision: PreRegistrationRevision = {
-        id: `${lockedAt}-${hashString}`,
-        protocolVersion: activeProject.version + 1,
-        hash: hashString,
-        lockedAt,
-        protocolSnapshot: getProtocolPayload(activeProject)
-      };
-
-      updateProject({
-        ...activeProject,
-        preRegistrationHash: hashString,
-        preRegistrationLockedAt: lockedAt,
-        preRegistrationHistory: [...revisions, revision]
-      });
+      if (isSecureMode && user) {
+        await registerPreRegistration(activeProject.id);
+      } else {
+        // Local demo mode only: there is no server to register with.
+        const hashString = await calculateProtocolHash(activeProject);
+        const lockedAt = new Date().toISOString();
+        const revision: PreRegistrationRevision = {
+          id: `${lockedAt}-${hashString}`,
+          protocolVersion: activeProject.version + 1,
+          hash: hashString,
+          lockedAt,
+          protocolSnapshot: getProtocolPayload(activeProject)
+        };
+        updateProject({
+          ...activeProject,
+          preRegistrationHash: hashString,
+          preRegistrationLockedAt: lockedAt,
+          preRegistrationHistory: [...revisions, revision]
+        });
+      }
       setStatus({
         type: 'success',
         message: language === 'ar'
@@ -109,8 +113,8 @@ export const PreRegistration: React.FC = () => {
       setStatus({
         type: 'error',
         message: language === 'ar'
-          ? 'تعذر توليد البصمة الرقمية. لم يتم تثبيت الخطة.'
-          : 'The digital fingerprint could not be generated. The protocol was not locked.'
+          ? 'تعذر تسجيل البروتوكول. لم يتم تثبيت الخطة.'
+          : 'The protocol could not be registered. It was not locked.'
       });
     } finally {
       setLoading(false);
@@ -216,16 +220,16 @@ export const PreRegistration: React.FC = () => {
                 <span>{language === 'ar' ? 'المتطلبات الأساسية مكتملة للتسجيل' : 'Core preregistration requirements are complete'}</span>
               </div>
             )}
-            {status && (
-              <div
-                role="alert"
-                className={status.type === 'success'
-                  ? 'text-xs font-semibold text-success bg-success/10 border border-success rounded-md p-3'
-                  : 'text-xs font-semibold text-danger bg-danger/10 border border-danger rounded-md p-3'}
-              >
-                {status.message}
-              </div>
-            )}
+          </div>
+        )}
+        {status && (
+          <div
+            role="alert"
+            className={status.type === 'success'
+              ? 'text-xs font-semibold text-success bg-success/10 border border-success rounded-md p-3'
+              : 'text-xs font-semibold text-danger bg-danger/10 border border-danger rounded-md p-3'}
+          >
+            {status.message}
           </div>
         )}
       </div>
