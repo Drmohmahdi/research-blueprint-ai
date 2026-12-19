@@ -54,9 +54,9 @@ interface Overview {
 interface Report { id: string; recommendation: string; general_assessment: string | null; confidential_comments: string | null }
 interface Member { id: string; role: string; external_name: string | null; username: string | null; appointment_status: string; eligibility_status: string }
 
-interface Props { thesisId: string; ar: boolean; committee: Member[]; onChanged: () => Promise<unknown> }
+interface Props { thesisId: string; ar: boolean; ownThesis: boolean; committee: Member[]; onChanged: () => Promise<unknown> }
 
-export const ThesisExamination: React.FC<Props> = ({ thesisId, ar, committee, onChanged }) => {
+export const ThesisExamination: React.FC<Props> = ({ thesisId, ar, ownThesis, committee, onChanged }) => {
   const t = (a: string, e: string) => (ar ? a : e);
   const label = (map: Labels, key: string) => (map[key] ? t(map[key][0], map[key][1]) : key);
   const when = (iso: string) => new Date(iso).toLocaleString(ar ? 'ar-SA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -239,8 +239,8 @@ export const ThesisExamination: React.FC<Props> = ({ thesisId, ar, committee, on
           <p className="m-0 font-bold text-[var(--ds-success)]">{t('أُودعت الرسالة', 'Thesis deposited')}: {data.deposit.external_reference} · <span dir="ltr">{data.deposit.repository_url}</span></p>
         ) : !data.final_approval ? (
           <p className="m-0 text-sm text-[var(--ds-text-secondary)]">{t('يبدأ الإيداع بعد اعتماد الدراسات العليا للنسخة النهائية.', 'Deposit starts after Graduate Studies approves the final version.')}</p>
-        ) : !data.is_admin ? (
-          <p className="m-0 text-sm text-[var(--ds-text-secondary)]">{t('الإيداع تسجله الدراسات العليا (مدير المؤسسة).', 'Graduate Studies (organization admin) records the deposit.')}</p>
+        ) : !data.is_admin || ownThesis ? (
+          <p className="m-0 text-sm text-[var(--ds-text-secondary)]">{t('الإيداع تسجله الدراسات العليا: مدير مؤسسة غير الطالب.', 'Graduate Studies records the deposit: an organization admin other than the student.')}</p>
         ) : (
           <form className="space-y-2" onSubmit={e => {
             e.preventDefault();

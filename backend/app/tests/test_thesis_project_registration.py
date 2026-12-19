@@ -225,5 +225,22 @@ def test_examination_overview_and_committee_limits():
     assert [t["id"] for t in client.get("/api/theses/mine", headers=hsup).json()] == [thesis_id]
     assert client.get("/api/theses/mine", headers=hsup).json()[0]["is_student"] is False
 
+    # An administrator who is also the student gets no Graduate Studies authority over their own thesis.
+    db = SessionLocal()
+    db.query(models.OrganizationMembership).filter(models.OrganizationMembership.user_id == ids["student"]).update({"role": "ORGANIZATION_ADMIN"})
+    db.commit()
+    db.close()
+    base = f"/api/theses/{thesis_id}"
+    for method, path, body in [
+        ("post", "/final-approval", {"final_version_id": "x"}),
+        ("post", "/final-version/amendment", {"final_version_id": "x", "reason": "typo"}),
+        ("post", "/deposit", {"final_version_id": "x"}),
+        ("patch", "/deposit/clearance", {"library": True}),
+    ]:
+        refused = client.request(method, base + path, headers=hstu, json=body)
+        assert refused.status_code == 403, (path, refused.text)
+    # Another administrator passes the same gate and only then meets the missing record.
+    assert client.post(base + "/final-approval", headers=hadm, json={"final_version_id": "x"}).status_code == 404
+
     mine = client.get(f"/api/theses/{thesis_id}/examination", headers=hstu).json()
     assert mine["can_final"] is False and mine["sees_examiners"] is False

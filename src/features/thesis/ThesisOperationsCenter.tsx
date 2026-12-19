@@ -329,7 +329,7 @@ export const ThesisOperationsCenter: React.FC = () => {
           </form>
         </Card>
       )}
-      {tab === 'examination' && <ThesisExamination thesisId={thesisId} ar={ar} committee={committee} onChanged={() => reload(thesisId)} />}
+      {tab === 'examination' && <ThesisExamination thesisId={thesisId} ar={ar} ownThesis={center.thesis.student_user_id === user?.id} committee={committee} onChanged={() => reload(thesisId)} />}
       {tab === 'meetings' && (
         <Card>
           <h3 className="text-h3 mt-0">{ar ? 'اجتماعات الإشراف' : 'Supervision meetings'}</h3>
@@ -417,8 +417,9 @@ export const ThesisOperationsCenter: React.FC = () => {
           <div className="mb-3 flex items-center gap-2"><FileText size={18} /><h3 className="text-h3 m-0">{ar ? 'النسخة النهائية والاعتماد' : 'Final version and approval'}</h3></div>
           <p className="text-body-sm text-[var(--ds-text-secondary)]">{ar ? 'الاعتماد النهائي منفصل عن قرار المناقشة. النسخة المعتمدة مجمّدة ولا تُستبدل بصامت.' : 'Final approval is separate from the defense decision. The approved version is frozen and is never silently replaced.'}</p>
           <p className="text-body-sm font-bold">{ar ? 'معرف النسخة النهائية:' : 'Final version id:'} {center.thesis.final_version_id || (ar ? 'غير مجمّدة بعد' : 'Not frozen yet')}</p>
+          {center.thesis.final_version_id && center.thesis.student_user_id === user?.id && <p className="text-body-sm">{ar ? 'لا تعتمد رسالتك بنفسك. يعتمدها مدير آخر في المؤسسة.' : 'You cannot approve your own thesis. Another organization administrator approves it.'}</p>}
           {decidedRound && !center.thesis.final_version_id && <Button className="mt-4" disabled={busy} onClick={() => { setBusy(true); apiFreezeThesisFinal(thesisId, decidedRound.id, { frozen: true }).then(() => reload(thesisId)).finally(() => setBusy(false)); }}>{ar ? 'تجميد النسخة النهائية' : 'Freeze final approved version'}</Button>}
-          {center.thesis.final_version_id && <Button className="mt-4" disabled={busy} onClick={() => { setBusy(true); apiApproveThesisFinal(thesisId, center.thesis.final_version_id).then(() => reload(thesisId)).finally(() => setBusy(false)); }}>{ar ? 'اعتماد الدراسات العليا' : 'Graduate Studies final approval'}</Button>}
+          {center.thesis.final_version_id && center.thesis.student_user_id !== user?.id && <Button className="mt-4" disabled={busy} onClick={() => { setBusy(true); apiApproveThesisFinal(thesisId, center.thesis.final_version_id).then(() => reload(thesisId)).finally(() => setBusy(false)); }}>{ar ? 'اعتماد الدراسات العليا' : 'Graduate Studies final approval'}</Button>}
         </Card>
       )}
     </section>

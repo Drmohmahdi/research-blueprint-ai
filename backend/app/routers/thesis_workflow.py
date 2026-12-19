@@ -185,6 +185,12 @@ def admin(ctx: TenantContext) -> bool:
     return (ctx.role or "").upper() in ADMIN_ROLES
 
 
+def refuse_own_thesis(thesis: models.ThesisRecord, ctx: TenantContext) -> None:
+    """Graduate Studies authority never applies to one's own thesis, whatever the organization role."""
+    if thesis.student_user_id == ctx.user.id:
+        raise HTTPException(403, "Graduate Studies actions on your own thesis must be done by another administrator")
+
+
 def thesis_event(db, thesis, event_type, actor_id, title_ar, title_en, message_ar, message_en, scope):
     OutboxService.record_event(db, thesis.organization_id, event_type, AggregateType.THESIS, thesis.id, EventPayload(title_ar=title_ar,title_en=title_en,message_ar=message_ar,message_en=message_en,target_type="THESIS",target_id=thesis.id,meta={}),actor_user_id=actor_id,scope_key=scope)
 
@@ -565,6 +571,7 @@ def replace_examiner(thesis_id:str,assignment_id:str,body:ExaminerReplace,db:Ses
 def update_deposit_clearance(thesis_id:str,body:DepositClearance,db:Session=Depends(get_db),ctx:TenantContext=Depends(get_tenant_context)):
     thesis=thesis_or_404(db,thesis_id,ctx)
     if not admin(ctx): raise HTTPException(403,"Graduate Studies deposit authority is required")
+    refuse_own_thesis(thesis,ctx)
     item=db.query(models.ThesisDeposit).filter(models.ThesisDeposit.thesis_id==thesis.id).first()
     if not item: raise HTTPException(404,"Deposit record not found")
     clearance=dict(item.clearance_json or {})
@@ -648,6 +655,7 @@ def add_final_version(thesis_id:str,body:FinalVersionCreate,db:Session=Depends(g
 def final_approval(thesis_id:str,body:FinalApprovalCreate,db:Session=Depends(get_db),ctx:TenantContext=Depends(get_tenant_context)):
     thesis=thesis_or_404(db,thesis_id,ctx)
     if not admin(ctx): raise HTTPException(403,"Graduate Studies approval authority is required")
+    refuse_own_thesis(thesis,ctx)
     final=db.query(models.ThesisFinalVersion).filter(models.ThesisFinalVersion.id==body.final_version_id,models.ThesisFinalVersion.thesis_id==thesis.id).first()
     if not final: raise HTTPException(404,"Final thesis version not found")
     item=approve_final(db,thesis,final,ctx.user.id,body.rationale); db.commit(); return {"id":item.id,"status":item.status,"approved_by":item.approved_by}
@@ -657,6 +665,7 @@ def final_approval(thesis_id:str,body:FinalApprovalCreate,db:Session=Depends(get
 def add_post_approval_amendment(thesis_id:str,body:PostApprovalAmendmentCreate,db:Session=Depends(get_db),ctx:TenantContext=Depends(get_tenant_context)):
     thesis=thesis_or_404(db,thesis_id,ctx)
     if not admin(ctx): raise HTTPException(403,"Graduate Studies approval authority is required to amend an approved thesis")
+    refuse_own_thesis(thesis,ctx)
     original=db.query(models.ThesisFinalVersion).filter(models.ThesisFinalVersion.id==body.final_version_id,models.ThesisFinalVersion.thesis_id==thesis.id).first()
     if not original: raise HTTPException(404,"Final thesis version not found")
     if body.file_id and not db.query(models.UploadedFile).filter(models.UploadedFile.id==body.file_id,models.UploadedFile.organization_id==ctx.organization.id).first(): raise HTTPException(404,"File not found")
@@ -667,6 +676,7 @@ def add_post_approval_amendment(thesis_id:str,body:PostApprovalAmendmentCreate,d
 def add_deposit(thesis_id:str,body:DepositCreate,db:Session=Depends(get_db),ctx:TenantContext=Depends(get_tenant_context)):
     thesis=thesis_or_404(db,thesis_id,ctx)
     if not admin(ctx): raise HTTPException(403,"Graduate Studies deposit authority is required")
+    refuse_own_thesis(thesis,ctx)
     approval=db.query(models.ThesisFinalApproval).filter(models.ThesisFinalApproval.thesis_id==thesis.id,models.ThesisFinalApproval.final_version_id==body.final_version_id).first()
     if not approval: raise HTTPException(409,"Final approval is required before deposit")
     item=models.ThesisDeposit(id=f"thesis-deposit-{uuid.uuid4()}",organization_id=ctx.organization.id,thesis_id=thesis.id,final_version_id=body.final_version_id,repository_mode=body.repository_mode,repository_url=body.repository_url,external_reference=body.external_reference,embargo_json=body.embargo,metadata_json=body.metadata,clearance_json=body.clearance); db.add(item); db.flush(); complete_deposit(thesis,item,ctx.user.id); db.commit(); return {"id":item.id,"status":item.status,"thesis_status":thesis.status,"repository_mode":item.repository_mode}
