@@ -183,3 +183,24 @@ export async function apiUpdateThesisDepositClearance(thesisId: string, payload:
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+export async function apiThesisAction(thesisId: string, path: string, body?: unknown, method: 'GET' | 'POST' = 'POST'): Promise<any> {
+  const res = await fetch(`${API_BASE_URL}/theses/${encodeURIComponent(thesisId)}${path}`, {
+    method,
+    headers: getHeaders(body === undefined ? undefined : { 'Content-Type': 'application/json' }),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const detail = await res.json().then(data => data?.detail).catch(() => null);
+    throw new Error(typeof detail === 'string' ? detail : String(res.status));
+  }
+  return res.json();
+}
+
+export interface ThesisListItem { id: string; title_ar: string | null; title_en: string | null; student: string | null; is_student: boolean }
+
+export async function apiMyTheses(): Promise<ThesisListItem[]> {
+  const res = await fetch(`${API_BASE_URL}/theses/mine`, { headers: getHeaders() });
+  if (!res.ok) throw new Error(`Thesis list failed (${res.status})`);
+  return res.json();
+}

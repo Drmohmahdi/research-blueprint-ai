@@ -92,7 +92,9 @@ def respond(token: str, body: AcceptRequest, db: Session = Depends(get_db)):
     assignment.coi_status = "DECLARED" if body.coi_disclosure else "MISSING"
     token_row.accepted_at = now() if body.accept else None
     member = db.query(models.ThesisCommitteeMember).filter(models.ThesisCommitteeMember.id == assignment.committee_member_id).first()
-    if member: member.coi_json = body.coi_disclosure
+    # Kept apart from the supervisor's review and eligibility evidence, which the
+    # examiner must not be able to erase or forge.
+    if member: member.coi_json = {**(member.coi_json or {}), "examiner_disclosure": body.coi_disclosure}
     if body.accept:
         OutboxService.record_event(db, assignment.organization_id, WorkflowEventType.THESIS_EXAMINER_ACCEPTED, AggregateType.THESIS, assignment.thesis_id, EventPayload(title_ar="قبل المناقش الدعوة", title_en="Examiner accepted invitation", message_ar="تم قبول دعوة المناقشة دون كشف محتوى سري.", message_en="The examination invitation was accepted; confidential report content is not included.", target_type="THESIS", target_id=assignment.thesis_id, meta={"assignment_id": assignment.id}), scope_key=assignment.id)
     db.commit(); return {"assignment_id": assignment.id, "status": assignment.status, "coi_status": assignment.coi_status}

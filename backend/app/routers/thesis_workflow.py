@@ -238,6 +238,19 @@ def add_thesis(body: ThesisCreate, db: Session = Depends(get_db), ctx: TenantCon
     db.commit(); return {"id": item.id, "project_id": item.project_id, "degree_type": item.degree_type, "current_stage": item.current_stage}
 
 
+@router.get("/mine")
+def my_theses(db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
+    """Theses the caller can open: their own, the ones they supervise, or all of them for Graduate Studies.
+    Supervisors have no project membership, so the project switcher cannot lead them here."""
+    query = db.query(models.ThesisRecord).filter(models.ThesisRecord.organization_id == ctx.organization.id)
+    if not admin(ctx):
+        supervised = db.query(models.ThesisSupervisionAssignment.thesis_id).filter(models.ThesisSupervisionAssignment.user_id == ctx.user.id, models.ThesisSupervisionAssignment.status == "ACTIVE")
+        query = query.filter((models.ThesisRecord.student_user_id == ctx.user.id) | models.ThesisRecord.id.in_(supervised))
+    rows = query.order_by(models.ThesisRecord.updated_at.desc()).limit(200).all()
+    names = _usernames(db, [t.student_user_id for t in rows])
+    return [{"id": t.id, "title_ar": t.title_ar, "title_en": t.title_en, "student": names.get(t.student_user_id), "is_student": t.student_user_id == ctx.user.id} for t in rows]
+
+
 @router.get("/projects/{project_id}")
 def thesis_for_project(project_id: str, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
     item = db.query(models.ThesisRecord).filter(models.ThesisRecord.project_id == project_id, models.ThesisRecord.organization_id == ctx.organization.id).first()
@@ -402,6 +415,7 @@ def create_examination(thesis_id: str, body: ExaminationCreate, db: Session = De
     thesis = thesis_or_404(db, thesis_id, ctx); require_supervisor(db, thesis, ctx, final=True)
     ready = defense_readiness(db, thesis)
     if ready["system_status"] != "READY": raise HTTPException(409, "Defense hard gates are not satisfied")
+    if db.query(models.ThesisExaminationRound).filter(models.ThesisExaminationRound.thesis_id == thesis.id, models.ThesisExaminationRound.human_decision.is_(None)).first(): raise HTTPException(409, "The current examination round has no decision yet")
     latest = db.query(models.ThesisExaminationRound).filter(models.ThesisExaminationRound.thesis_id == thesis.id).order_by(models.ThesisExaminationRound.round_number.desc()).first(); number = (latest.round_number + 1) if latest else 1
     chapters = db.query(models.ThesisChapter).filter(models.ThesisChapter.thesis_id == thesis.id).all()
     snapshot = {"thesis_id": thesis.id, "title_ar": thesis.title_ar, "title_en": thesis.title_en, "chapters": [{"chapter_id": c.id, "approved_version_id": c.approved_version_id} for c in chapters]}
@@ -416,7 +430,7 @@ def examination_decision(thesis_id: str, round_id: str, body: DecisionCreate, db
     if not item: raise HTTPException(404, "Examination round not found")
     gaps = committee_composition_gaps(db, thesis.policy_snapshot_json, item.id)
     if gaps: raise HTTPException(409, "Committee composition does not satisfy institutional policy: " + ", ".join(gaps))
-    decide_examination(item, body.decision, ctx.user.id); thesis.current_stage = "CORRECTIONS" if "CORRECTION" in body.decision else "FINAL_APPROVAL"; thesis.updated_at = now(); db.commit()
+    decide_examination(item, body.decision, ctx.user.id); thesis.current_stage = {"REEXAMINATION": "EXAMINATION", "FAIL": "DEFENSE"}.get(body.decision, "CORRECTIONS" if "CORRECTION" in body.decision else "FINAL_APPROVAL"); thesis.updated_at = now(); db.commit()
     return {"id": item.id, "decision": item.human_decision, "decision_by": item.decision_by}
 
 
@@ -425,6 +439,9 @@ def add_committee_member(thesis_id: str, body: CommitteeMemberCreate, db: Sessio
     thesis=thesis_or_404(db,thesis_id,ctx); require_supervisor(db,thesis,ctx,final=True)
     db.query(models.ThesisRecord).filter(models.ThesisRecord.id==thesis.id).with_for_update().one()
     if not body.user_id and not body.external_name: raise HTTPException(422,"Internal user or external examiner name is required")
+    if body.user_id:
+        if body.user_id==thesis.student_user_id: raise HTTPException(422,"The student cannot sit on their own committee")
+        if not db.query(models.OrganizationMembership).filter(models.OrganizationMembership.organization_id==ctx.organization.id,models.OrganizationMembership.user_id==body.user_id,models.OrganizationMembership.status=="ACTIVE").first(): raise HTTPException(404,"Internal committee member must be an active organization member")
     duplicate=db.query(models.ThesisCommitteeMember).filter(models.ThesisCommitteeMember.thesis_id==thesis.id,models.ThesisCommitteeMember.role==body.role,models.ThesisCommitteeMember.user_id==body.user_id,models.ThesisCommitteeMember.external_email==body.external_email,models.ThesisCommitteeMember.appointment_status!="REPLACED").first()
     if duplicate: raise HTTPException(409,"Active committee seat already exists")
     item=models.ThesisCommitteeMember(id=f"thesis-member-{uuid.uuid4()}",organization_id=ctx.organization.id,thesis_id=thesis.id,user_id=body.user_id,external_name=body.external_name,external_email=body.external_email,institution=body.institution,role=body.role,coi_json=body.evidence)
@@ -449,6 +466,8 @@ def add_examiner_assignment(thesis_id:str,round_id:str,body:ExaminerAssignmentCr
     if not round_ or not member: raise HTTPException(404,"Examination round or committee member not found")
     review=(member.coi_json or {}).get("review",{}); coi="CLEARED" if review.get("decision")=="CLEARED" else "NOT_CLEARED"
     if member.eligibility_status!="ELIGIBLE" or coi!="CLEARED": raise HTTPException(409,"Examiner eligibility and human COI clearance are required")
+    if round_.human_decision: raise HTTPException(409,"This examination round is already decided")
+    if db.query(models.ThesisExaminerAssignment).filter(models.ThesisExaminerAssignment.examination_round_id==round_.id,models.ThesisExaminerAssignment.committee_member_id==member.id).first(): raise HTTPException(409,"This member is already assigned to the round")
     snapshot=json.loads(json.dumps(round_.thesis_snapshot_json)); fingerprint=__import__('hashlib').sha256(json.dumps(snapshot,sort_keys=True).encode()).hexdigest()
     item=models.ThesisExaminerAssignment(id=f"thesis-examiner-{uuid.uuid4()}",organization_id=ctx.organization.id,thesis_id=thesis.id,examination_round_id=round_.id,committee_member_id=member.id,frozen_thesis_fingerprint=fingerprint,frozen_thesis_snapshot_json=snapshot,status="APPROVED",due_at=body.due_at,eligibility_status=member.eligibility_status,eligibility_evidence_json=(member.appointment_history_json or [{}])[-1].get("eligibility_evidence",[]),coi_status=coi,created_by=ctx.user.id,created_at=now())
     db.add(item); db.commit(); return {"id":item.id,"status":item.status,"frozen_thesis_fingerprint":item.frozen_thesis_fingerprint}
@@ -477,7 +496,49 @@ def revoke_examiner(thesis_id:str,assignment_id:str,db:Session=Depends(get_db),c
 def list_committee(thesis_id:str,db:Session=Depends(get_db),ctx:TenantContext=Depends(get_tenant_context)):
     thesis=thesis_or_404(db,thesis_id,ctx)
     rows=db.query(models.ThesisCommitteeMember).filter(models.ThesisCommitteeMember.thesis_id==thesis.id).all()
-    return [{"id":m.id,"role":m.role,"eligibility_status":m.eligibility_status,"appointment_status":m.appointment_status,"institution":m.institution,"external_name":m.external_name,"coi_review":(m.coi_json or {}).get("review")} for m in rows]
+    names=_usernames(db,[m.user_id for m in rows])
+    return [{"id":m.id,"role":m.role,"user_id":m.user_id,"username":names.get(m.user_id),"eligibility_status":m.eligibility_status,"appointment_status":m.appointment_status,"institution":m.institution,"external_name":m.external_name,"coi_review":(m.coi_json or {}).get("review")} for m in rows]
+
+
+def _usernames(db: Session, user_ids: list) -> dict:
+    ids = [i for i in user_ids if i]
+    return {u.id: u.username for u in db.query(models.User).filter(models.User.id.in_(ids)).all()} if ids else {}
+
+
+@router.get("/{thesis_id}/examination")
+def examination_overview(thesis_id: str, db: Session = Depends(get_db), ctx: TenantContext = Depends(get_tenant_context)):
+    """Everything the defense screens need. Examiner identities are limited to
+    the final supervisor and Graduate Studies; the student sees rounds only."""
+    thesis = thesis_or_404(db, thesis_id, ctx)
+    can_final = bool(db.query(models.ThesisSupervisionAssignment).filter(models.ThesisSupervisionAssignment.thesis_id == thesis.id, models.ThesisSupervisionAssignment.user_id == ctx.user.id, models.ThesisSupervisionAssignment.status == "ACTIVE", models.ThesisSupervisionAssignment.can_final_recommend.is_(True)).first())
+    sees_examiners = (can_final or admin(ctx)) and thesis.student_user_id != ctx.user.id
+    members = {m.id: m for m in db.query(models.ThesisCommitteeMember).filter(models.ThesisCommitteeMember.thesis_id == thesis.id).all()}
+    names = _usernames(db, [m.user_id for m in members.values()])
+    assignments = db.query(models.ThesisExaminerAssignment).filter(models.ThesisExaminerAssignment.thesis_id == thesis.id).order_by(models.ThesisExaminerAssignment.created_at).all() if sees_examiners else []
+    sessions = db.query(models.ThesisDefenseSession).filter(models.ThesisDefenseSession.thesis_id == thesis.id).order_by(models.ThesisDefenseSession.scheduled_at).all()
+
+    def assignment_out(a):
+        member = members.get(a.committee_member_id)
+        return {"id": a.id, "committee_member_id": a.committee_member_id, "name": (member.external_name or names.get(member.user_id)) if member else None, "role": member.role if member else None, "external": bool(member and not member.user_id), "status": a.status, "report_status": a.report_status, "coi_status": a.coi_status}
+
+    rounds = db.query(models.ThesisExaminationRound).filter(models.ThesisExaminationRound.thesis_id == thesis.id).order_by(models.ThesisExaminationRound.round_number).all()
+    approval = db.query(models.ThesisFinalApproval).filter(models.ThesisFinalApproval.thesis_id == thesis.id).first()
+    deposit = db.query(models.ThesisDeposit).filter(models.ThesisDeposit.thesis_id == thesis.id).first()
+    return {
+        "can_final": can_final,
+        "is_admin": admin(ctx),
+        "sees_examiners": sees_examiners,
+        "readiness": defense_readiness(db, thesis),
+        "milestones": [{"id": m.id, "code": m.code, "status": m.status} for m in db.query(models.ThesisMilestone).filter(models.ThesisMilestone.thesis_id == thesis.id).all()],
+        "rounds": [{
+            "id": r.id, "round_number": r.round_number, "status": r.status, "decision": r.human_decision, "defense_at": r.defense_at,
+            "composition_gaps": committee_composition_gaps(db, thesis.policy_snapshot_json, r.id) if sees_examiners else [],
+            "assignments": [assignment_out(a) for a in assignments if a.examination_round_id == r.id],
+            "sessions": [{"id": s.id, "scheduled_at": s.scheduled_at, "venue_type": s.venue_type} for s in sessions if s.examination_round_id == r.id],
+        } for r in rounds],
+        "final_approval": {"final_version_id": approval.final_version_id} if approval else None,
+        "deposit": {"status": deposit.status, "repository_url": deposit.repository_url, "external_reference": deposit.external_reference} if deposit else None,
+    }
 
 
 @router.get("/{thesis_id}/corrections")

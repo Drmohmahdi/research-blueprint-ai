@@ -192,3 +192,38 @@ def test_project_owner_assigns_org_colleague_as_supervisor():
     assert center.status_code == 200
     supervisors = center.json()["supervisors"]
     assert any(item["user_id"] == colleague_id and item["role"] == "SUPERVISOR" for item in supervisors)
+
+
+def test_examination_overview_and_committee_limits():
+    db = SessionLocal()
+    suffix = secrets.token_hex(4)
+    org = f"org-exam-{suffix}"
+    admin_user = _user(db, f"adm_{suffix}", org, "OWNER")
+    student = _user(db, f"stu_{suffix}", org, "RESEARCHER")
+    supervisor = _user(db, f"sup_{suffix}", org, "RESEARCHER")
+    outsider = _user(db, f"out_{suffix}", f"org-exam-b-{suffix}", "OWNER")
+    project = _project(db, org, student.id, suffix)
+    hadm, hstu, hsup = (_headers(u.username, org) for u in (admin_user, student, supervisor))
+    ids = {"student": student.id, "supervisor": supervisor.id, "outsider": outsider.id, "project": project.id}
+    db.close()
+
+    thesis_id = client.post(f"/api/theses/projects/{ids['project']}", headers=hstu,
+                            json={"degree_type": "MASTERS", "program_name": "Education"}).json()["id"]
+    assert client.post(f"/api/theses/{thesis_id}/assignments", headers=hadm,
+                       json={"user_id": ids["supervisor"], "role": "SUPERVISOR", "can_final_recommend": True}).status_code == 201
+
+    committee = f"/api/theses/{thesis_id}/committee"
+    assert client.post(committee, headers=hsup, json={"user_id": ids["student"], "role": "CHAIR"}).status_code == 422
+    assert client.post(committee, headers=hsup, json={"user_id": ids["outsider"], "role": "CHAIR"}).status_code == 404
+
+    overview = client.get(f"/api/theses/{thesis_id}/examination", headers=hsup)
+    assert overview.status_code == 200, overview.text
+    assert overview.json()["can_final"] is True and overview.json()["sees_examiners"] is True
+    assert overview.json()["readiness"]["system_status"] == "NOT_READY"
+    assert {m["code"] for m in overview.json()["milestones"]} == {"PROPOSAL_APPROVAL", "CHAPTERS_APPROVED"}
+
+    assert [t["id"] for t in client.get("/api/theses/mine", headers=hsup).json()] == [thesis_id]
+    assert client.get("/api/theses/mine", headers=hsup).json()[0]["is_student"] is False
+
+    mine = client.get(f"/api/theses/{thesis_id}/examination", headers=hstu).json()
+    assert mine["can_final"] is False and mine["sees_examiners"] is False

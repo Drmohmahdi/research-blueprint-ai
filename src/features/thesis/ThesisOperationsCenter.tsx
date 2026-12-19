@@ -28,7 +28,10 @@ import {
   apiAddThesisFeedback,
   apiResolveThesisFeedback,
   apiListMembers,
+  apiMyTheses,
+  type ThesisListItem,
 } from '../../utils/api';
+import { ThesisExamination } from './ThesisExamination';
 import { EmptyActiveProject } from '../../components/EmptyActiveProject';
 
 const fieldClass = 'mt-2 w-full rounded-xl border border-[var(--ds-border-default)] bg-[var(--ds-surface-secondary)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ds-primary-soft)]';
@@ -42,7 +45,7 @@ export const ThesisOperationsCenter: React.FC = () => {
   const [committee, setCommittee] = useState<any[]>([]);
   const [corrections, setCorrections] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<any[]>([]);
-  const [tab, setTab] = useState<'overview' | 'supervision' | 'committee' | 'meetings' | 'feedback' | 'corrections' | 'final'>('overview');
+  const [tab, setTab] = useState<'overview' | 'supervision' | 'committee' | 'examination' | 'meetings' | 'feedback' | 'corrections' | 'final'>('overview');
   const [error, setError] = useState('');
   const [missingThesis, setMissingThesis] = useState(false);
   const [degreeType, setDegreeType] = useState<'MASTERS' | 'DOCTORATE'>('MASTERS');
@@ -50,6 +53,8 @@ export const ThesisOperationsCenter: React.FC = () => {
   const [researchType, setResearchType] = useState<'EMPIRICAL' | 'SYSTEMATIC_REVIEW' | 'CONCEPTUAL'>('EMPIRICAL');
   const [registerError, setRegisterError] = useState('');
   const [memberName, setMemberName] = useState('');
+  const [memberUserId, setMemberUserId] = useState('');
+  const [committeeError, setCommitteeError] = useState('');
   const [memberRole, setMemberRole] = useState('EXTERNAL_EXAMINER');
   const [correctionText, setCorrectionText] = useState('');
   const [responseText, setResponseText] = useState('');
@@ -62,6 +67,8 @@ export const ThesisOperationsCenter: React.FC = () => {
   const [supervisorUserId, setSupervisorUserId] = useState('');
   const [supervisorError, setSupervisorError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [theses, setTheses] = useState<ThesisListItem[]>([]);
+  const [picked, setPicked] = useState('');
 
   const reload = async (id: string) => {
     const c = await apiThesisCommandCenter(id);
@@ -77,6 +84,18 @@ export const ThesisOperationsCenter: React.FC = () => {
   };
 
   useEffect(() => {
+    apiMyTheses().then(setTheses).catch(() => setTheses([]));
+  }, []);
+
+  useEffect(() => {
+    if (picked) {
+      setError('');
+      setMissingThesis(false);
+      setCenter(null);
+      setThesisId(picked);
+      reload(picked).catch(() => setError(ar ? 'تعذر تحميل مساحة تشغيل الرسالة.' : 'Could not load thesis operations.'));
+      return;
+    }
     if (!activeProject) return;
     let cancelled = false;
     setError('');
@@ -92,23 +111,37 @@ export const ThesisOperationsCenter: React.FC = () => {
       return reload(row.id);
     }).catch(() => { if (!cancelled) setError(ar ? 'تعذر تحميل مساحة تشغيل الرسالة.' : 'Could not load thesis operations.'); });
     return () => { cancelled = true; };
-  }, [activeProject?.id, ar]);
+  }, [activeProject?.id, ar, picked]);
 
   useEffect(() => {
     if (!thesisId) return;
     apiListMembers().then(rows => setMembers(Array.isArray(rows) ? rows : []));
   }, [thesisId]);
 
-  if (!activeProject) return (
-    <EmptyActiveProject
-      language={language}
-      description={ar ? 'أنشئ مشروعًا من اختيار المسار لفتح تشغيل الرسالة العلمية.' : 'Create a project from path selection to open thesis operations.'}
-    />
+  // Supervisors and Graduate Studies reach a thesis here without being on its project.
+  const picker = theses.some(item => !item.is_student) ? (
+    <label className="block text-sm font-bold" data-testid="thesis-picker">{ar ? 'الرسائل المتاحة لي' : 'Theses I can open'}
+      <select className={fieldClass} value={picked} onChange={e => setPicked(e.target.value)}>
+        <option value="">{ar ? 'رسالة المشروع النشط' : 'The active project’s thesis'}</option>
+        {theses.map(item => <option key={item.id} value={item.id}>{(ar ? item.title_ar : item.title_en) || item.id} · {item.student}</option>)}
+      </select>
+    </label>
+  ) : null;
+
+  if (!activeProject && !picked) return (
+    <div className="space-y-4">
+      {picker}
+      <EmptyActiveProject
+        language={language}
+        description={ar ? 'أنشئ مشروعًا من اختيار المسار لفتح تشغيل الرسالة العلمية.' : 'Create a project from path selection to open thesis operations.'}
+      />
+    </div>
   );
   if (error) return <EmptyState illustration={<GraduationCap size={40} />} title={ar ? 'مساحة الرسالة غير متاحة' : 'Thesis workspace unavailable'} description={error} />;
-  if (missingThesis) {
+  if (missingThesis && activeProject) {
     return (
       <section className="mx-auto max-w-[720px] min-w-0 space-y-5 overflow-x-clip pb-16" aria-labelledby="thesis-register-title">
+        {picker}
         <PathPanel accent="var(--ds-path-research)">
           <p className="text-caption m-0 font-black text-[var(--ds-primary)]">BASEERAH · THESIS OPERATIONS</p>
           <h2 id="thesis-register-title" className="text-h2 m-0 mt-2">{ar ? 'تسجيل الرسالة العلمية' : 'Register the thesis'}</h2>
@@ -163,16 +196,18 @@ export const ThesisOperationsCenter: React.FC = () => {
     ['overview', ar ? 'القيادة' : 'Command'],
     ['supervision', ar ? 'الإشراف' : 'Supervision'],
     ['committee', ar ? 'اللجنة' : 'Committee'],
+    ['examination', ar ? 'المناقشة' : 'Examination'],
     ['meetings', ar ? 'الاجتماعات' : 'Meetings'],
     ['feedback', ar ? 'ملاحظات الفصول' : 'Chapter feedback'],
     ['corrections', ar ? 'التصحيحات' : 'Corrections'],
     ['final', ar ? 'الاعتماد النهائي' : 'Final approval'],
   ] as const;
-  const decidedRound = (center.examinations || []).find((item: any) => item.decision);
+  const decidedRound = [...(center.examinations || [])].reverse().find((item: any) => item.decision && !['FAIL', 'REEXAMINATION'].includes(item.decision));
   const latestChapter = center.chapters?.slice().reverse().find((chapter: any) => chapter.approved_version_id) || center.chapters?.[0];
 
   return (
     <section className="mx-auto max-w-[1440px] min-w-0 space-y-5 overflow-x-clip pb-16" aria-labelledby="thesis-ops-title">
+      {picker}
       <PathPanel accent="var(--ds-path-research)">
         <p className="text-caption m-0 font-black text-[var(--ds-primary)]">{ar ? 'بصيرة · تشغيل الرسالة' : 'Baseerah · Thesis'}</p>
         <h2 id="thesis-ops-title" className="text-h2 m-0 mt-2">{ar ? 'تشغيل الرسالة العلمية' : 'Thesis operations'}</h2>
@@ -266,13 +301,20 @@ export const ThesisOperationsCenter: React.FC = () => {
           <div className="mb-3 flex items-center gap-2"><ShieldCheck size={18} /><h3 className="text-h3 m-0">{ar ? 'لجنة المناقشة' : 'Examination committee'}</h3></div>
           {committee.length === 0 ? <EmptyState bare title={ar ? 'لا أعضاء بعد' : 'No members yet'} description={ar ? 'عيّن الأعضاء وفق سياسة المؤسسة ثم أكمل الإفصاح ومراجعة تضارب المصالح بشريًا.' : 'Appoint members according to policy, then complete disclosure and a human COI review.'} /> : committee.map(member => (
             <article key={member.id} className="mb-3 rounded-xl bg-[var(--ds-surface-secondary)] p-3 text-sm">
-              <p className="m-0 font-bold">{member.role} · {member.external_name || member.user_id}</p>
+              <p className="m-0 font-bold">{member.role} · {member.external_name || member.username || member.user_id}</p>
               <p className="mt-1">{member.eligibility_status} · {member.appointment_status}</p>
               {member.appointment_status !== 'APPROVED' && <Button className="mt-3" size="sm" disabled={busy} onClick={() => { setBusy(true); apiThesisCoiDecision(thesisId, member.id, 'CLEARED', 'Human COI review recorded').then(() => reload(thesisId)).finally(() => setBusy(false)); }}>{ar ? 'تأكيد خلوّ تضارب المصالح' : 'Record human COI clearance'}</Button>}
             </article>
           ))}
-          <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); setBusy(true); apiAddThesisCommitteeMember(thesisId, { external_name: memberName, role: memberRole, evidence: { disclosure: true, eligibility_confirmed_by: 'workspace' } }).then(() => { setMemberName(''); return reload(thesisId); }).finally(() => setBusy(false)); }}>
-            <label className="block text-sm font-bold">{ar ? 'اسم العضو' : 'Member name'}<input className={fieldClass} value={memberName} onChange={e => setMemberName(e.target.value)} required /></label>
+          <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); setBusy(true); setCommitteeError(''); apiAddThesisCommitteeMember(thesisId, { ...(memberUserId ? { user_id: memberUserId } : { external_name: memberName }), role: memberRole, evidence: { disclosure: true, eligibility_confirmed_by: 'workspace' } }).then(() => { setMemberName(''); setMemberUserId(''); return reload(thesisId); }).catch(() => setCommitteeError(ar ? 'تعذرت الإضافة. تأكد أنك المشرف صاحب التوصية النهائية، وأن العضو غير مضاف بالدور نفسه.' : 'Could not add the member. You must be the final supervisor, and the seat must be new.')).finally(() => setBusy(false)); }}>
+            <label className="block text-sm font-bold">{ar ? 'عضو من المؤسسة' : 'Organization member'}
+              <select className={fieldClass} value={memberUserId} onChange={e => setMemberUserId(e.target.value)}>
+                <option value="">{ar ? 'ممتحن خارجي (اكتب اسمه)' : 'External examiner (type a name)'}</option>
+                {members.filter(member => member.user_id !== center.thesis.student_user_id).map(member => <option key={member.user_id} value={member.user_id}>{member.username || member.email || member.user_id}</option>)}
+              </select>
+            </label>
+            {!memberUserId && <label className="block text-sm font-bold">{ar ? 'اسم العضو' : 'Member name'}<input className={fieldClass} value={memberName} onChange={e => setMemberName(e.target.value)} required /></label>}
+            {committeeError && <p role="alert" className="text-body-sm m-0 font-bold text-[var(--ds-danger)]">{committeeError}</p>}
             <label className="block text-sm font-bold">{ar ? 'الدور' : 'Role'}
               <select className={fieldClass} value={memberRole} onChange={e => setMemberRole(e.target.value)}>
                 <option value="CHAIR">CHAIR</option>
@@ -283,10 +325,11 @@ export const ThesisOperationsCenter: React.FC = () => {
                 <option value="MEMBER">MEMBER</option>
               </select>
             </label>
-            <Button type="submit" disabled={busy || !memberName.trim()}>{ar ? 'إضافة عضو لجنة' : 'Add committee member'}</Button>
+            <Button type="submit" disabled={busy || (!memberUserId && !memberName.trim())}>{ar ? 'إضافة عضو لجنة' : 'Add committee member'}</Button>
           </form>
         </Card>
       )}
+      {tab === 'examination' && <ThesisExamination thesisId={thesisId} ar={ar} committee={committee} onChanged={() => reload(thesisId)} />}
       {tab === 'meetings' && (
         <Card>
           <h3 className="text-h3 mt-0">{ar ? 'اجتماعات الإشراف' : 'Supervision meetings'}</h3>
