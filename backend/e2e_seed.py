@@ -727,7 +727,7 @@ with SessionLocal() as db:
         selections = db.query(PromotionAssetSelection).filter(
             PromotionAssetSelection.promotion_application_id == application.id
         ).all()
-        fingerprint = generate_evaluation_fingerprint(policy.id, policy.version, application.target_rank, selections)
+        fingerprint = generate_evaluation_fingerprint(policy.id, policy.version, application.target_rank, [asset_q1, asset_q2])
         total_points = round(sum(s.calculated_points for s in selections), 2)
         application.total_calculated_points = total_points
         application.readiness_percentage = 58  # mandatory_ratio 0.5*70 + points_ratio(31.25/40)*30 ≈ 58

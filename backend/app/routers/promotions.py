@@ -13,7 +13,10 @@ from ..services.sanitization import sanitize_text
 from ..services.promotion_evaluator import (
     evaluate_promotion_application,
     compute_evidence_points,
-    generate_evaluation_fingerprint
+    generate_evaluation_fingerprint,
+    evidence_snapshot,
+    refresh_evidence,
+    EDITABLE_STATUSES
 )
 from ..services.notifications import (
     OutboxService,
@@ -421,12 +424,11 @@ def get_my_promotion_application(
 
     # Detect stale evaluation if evidence or policy changed
     if app.evaluation_summary_json and app.evaluation_fingerprint:
-        evidence_items = app.evidence_selections
         current_fingerprint = generate_evaluation_fingerprint(
             app.policy_id,
             app.policy_version,
             app.target_rank,
-            evidence_items
+            _evidence_assets(db, app)
         )
         if current_fingerprint != app.evaluation_fingerprint:
             app.evaluation_summary_json["is_stale"] = True
@@ -560,12 +562,11 @@ def get_promotion_application(
 
     # Stale check
     if app.evaluation_summary_json and app.evaluation_fingerprint:
-        evidence_items = app.evidence_selections
         current_fingerprint = generate_evaluation_fingerprint(
             app.policy_id,
             app.policy_version,
             app.target_rank,
-            evidence_items
+            _evidence_assets(db, app)
         )
         if current_fingerprint != app.evaluation_fingerprint:
             app.evaluation_summary_json["is_stale"] = True
@@ -573,6 +574,11 @@ def get_promotion_application(
     resp = schemas.PromotionApplicationResponse.model_validate(app)
     resp.is_committee_member = member
     return resp
+
+
+def _evidence_assets(db: Session, app: models.PromotionApplication) -> list:
+    ids = [e.scholarly_asset_id for e in app.evidence_selections]
+    return db.query(models.ScholarlyAsset).filter(models.ScholarlyAsset.id.in_(ids)).all()
 
 
 # ── Committee Assignment Endpoints ──────────────────────────────────────────
@@ -760,15 +766,7 @@ def map_evidence_to_application(
     new_selections_count = 0
     for asset in assets:
         if asset.id not in existing_asset_ids:
-            snapshot = {
-                "asset_id": asset.id,
-                "title_ar": asset.title_ar,
-                "title_en": asset.title_en,
-                "journal_name": asset.journal_name,
-                "publication_date": asset.publication_date,
-                "doi": asset.doi,
-                "metadata": asset.metadata_json or {}
-            }
+            snapshot = evidence_snapshot(asset)
             points = compute_evidence_points(asset)
 
             selection = models.PromotionAssetSelection(
@@ -900,6 +898,8 @@ def evaluate_application(
         models.ScholarlyAsset.id.in_(asset_ids)
     ).all()
 
+    if app.status in EDITABLE_STATUSES:
+        refresh_evidence(evidence_items, assets)
     eval_result = evaluate_promotion_application(app, policy, criteria, evidence_items, assets)
 
     # Persist snapshot and update application state
@@ -963,6 +963,9 @@ def submit_promotion_application(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot submit application in status '{app.status}'. Must be DRAFT or RETURNED_FOR_CHANGES."
         )
+
+    # The dossier is frozen from here on, so capture the evidence as it is now.
+    refresh_evidence(app.evidence_selections, _evidence_assets(db, app))
 
     now = datetime.datetime.now(datetime.UTC).isoformat()
     app.status = "SUBMITTED"

@@ -808,3 +808,31 @@ def test_applicant_cannot_review_own_application_even_if_directly_assigned():
     r = client.post(f"/api/promotions/applications/{app_id}/review", headers=f["applicant_headers"],
                      json={"decision": "ELIGIBLE_RECOMMENDED", "notes": "Self-review attempt"})
     assert r.status_code == 403
+
+
+def test_editing_attached_asset_marks_evaluation_stale_and_refreshes_draft():
+    db = SessionLocal()
+    suffix = uuid.uuid4().hex[:6]
+    user, org = create_test_tenant(db, f"res_rank_{suffix}", f"org-rank-{suffix}", role="RESEARCHER")
+    org_id, asset_id = org.id, f"asset-rank-{suffix}"
+    create_test_scholarly_asset(db, user, org, asset_id, "Unranked then ranked", "", "sole")
+    db.close()
+    headers = get_auth_headers(f"res_rank_{suffix}", org_id)
+    app_id = client.post("/api/promotions/applications", json={"target_rank": "ASSOCIATE_PROFESSOR"}, headers=headers).json()["id"]
+    url = f"/api/promotions/applications/{app_id}"
+    client.post(f"{url}/evidence", json={"scholarly_asset_ids": [asset_id]}, headers=headers)
+    assert client.post(f"{url}/evaluate", headers=headers).json()["total_calculated_points"] == 0
+
+    db = SessionLocal()
+    db.query(ScholarlyAsset).filter(ScholarlyAsset.id == asset_id).one().metadata_json = {
+        "journal_rank": "Q1", "author_role": "sole"}
+    db.commit()
+    db.close()
+
+    assert client.get(url, headers=headers).json()["evaluation_summary_json"]["is_stale"] is True
+    assert client.post(f"{url}/evaluate", headers=headers).json()["total_calculated_points"] == 20
+    fresh = client.get(url, headers=headers).json()
+    assert fresh["evaluation_summary_json"]["is_stale"] is False
+    [selection] = fresh["evidence_selections"]
+    assert selection["calculated_points"] == 20
+    assert selection["evidence_snapshot_json"]["scoring_rank"] == "Q1"

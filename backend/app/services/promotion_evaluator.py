@@ -67,19 +67,49 @@ def compute_evidence_points(asset: models.ScholarlyAsset, custom_rules: Dict[str
     return round(float(base_points * multiplier), 2)
 
 
+EDITABLE_STATUSES = {"DRAFT", "READY_FOR_REVIEW", "RETURNED_FOR_CHANGES"}
+
+
+def evidence_snapshot(asset: models.ScholarlyAsset) -> Dict[str, Any]:
+    return {
+        "asset_id": asset.id,
+        "title_ar": asset.title_ar,
+        "title_en": asset.title_en,
+        "journal_name": asset.journal_name,
+        "publication_date": asset.publication_date,
+        "doi": asset.doi,
+        "metadata": asset.metadata_json or {},
+        "scoring_rank": journal_rank_of(asset) if journal_rank_of(asset) in QUARTILE_POINTS else None,
+        "scoring_role": author_role_of(asset),
+    }
+
+
+def refresh_evidence(selections: List[models.PromotionAssetSelection], assets: List[models.ScholarlyAsset]) -> None:
+    """Brings an editable dossier up to date. Never call it once the file is submitted."""
+    by_id = {asset.id: asset for asset in assets}
+    for selection in selections:
+        asset = by_id.get(selection.scholarly_asset_id)
+        if asset:
+            selection.evidence_snapshot_json = evidence_snapshot(asset)
+            selection.calculated_points = compute_evidence_points(asset)
+
+
 def generate_evaluation_fingerprint(
     policy_id: str,
     policy_version: int,
     target_rank: str,
-    evidence_items: List[models.PromotionAssetSelection]
+    assets: List[models.ScholarlyAsset]
 ) -> str:
     """Creates a deterministic, canonical sha256 fingerprint of the inputs used for evaluation."""
-    asset_ids = sorted([str(ev.scholarly_asset_id) for ev in evidence_items])
+    # Everything scoring reads, so that editing an attached asset marks the result stale.
+    evidence = sorted(
+        [str(a.id), str(a.asset_type), journal_rank_of(a), author_role_of(a)] for a in assets
+    )
     canonical_payload = json.dumps({
         "policy_id": str(policy_id),
         "policy_version": int(policy_version),
         "target_rank": str(target_rank).upper(),
-        "asset_ids": asset_ids
+        "evidence": evidence
     }, sort_keys=True)
     return hashlib.sha256(canonical_payload.encode("utf-8")).hexdigest()[:16]
 
@@ -307,7 +337,7 @@ def evaluate_promotion_application(
         policy.id,
         policy.version,
         application.target_rank,
-        evidence_selections
+        selected_assets
     )
 
     now_iso = datetime.now(timezone.utc).isoformat()

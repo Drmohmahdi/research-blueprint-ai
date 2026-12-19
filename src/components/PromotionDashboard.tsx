@@ -83,12 +83,19 @@ export const PromotionDashboard: React.FC = () => {
       if (fetchedApp) {
         setApplication(fetchedApp);
         setTargetRank(fetchedApp.target_rank);
-        if (fetchedApp.evaluation_summary_json) {
+        const stale = fetchedApp.evaluation_summary_json?.is_stale;
+        const editable = ['DRAFT', 'READY_FOR_REVIEW', 'RETURNED_FOR_CHANGES'].includes(fetchedApp.status);
+        if (fetchedApp.evaluation_summary_json && !(stale && editable)) {
           setEvaluation(fetchedApp.evaluation_summary_json);
         } else {
           // Trigger evaluation
           const evalRes = await apiEvaluatePromotionApplication(fetchedApp.id);
-          if (evalRes) setEvaluation(evalRes);
+          if (evalRes) {
+            setEvaluation(evalRes);
+            // Re-evaluating an editable dossier also refreshes its evidence cards.
+            const refreshed = await apiGetMyPromotionApplication();
+            if (refreshed) setApplication(refreshed);
+          }
         }
       }
     } catch (e) {
@@ -337,12 +344,21 @@ export const PromotionDashboard: React.FC = () => {
           </div>
           <Button
             onClick={() => handleRankSwitch(targetRank)}
+            disabled={isLoading || policies.length === 0}
             variant="primary"
             className="font-bold text-xs"
           >
             {isAr ? 'بدء إعداد ملف الترقية الآن' : 'Initialize Promotion Portfolio'}
           </Button>
         </Card>
+      )}
+
+      {evaluation?.is_stale && (
+        <div role="status" className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs font-bold text-warning">
+          {isAr
+            ? 'تغيرت بيانات الأدلة بعد آخر تقييم، فلا تعتمد على الدرجة المعروضة قبل إعادة التقييم.'
+            : 'The evidence changed after the last evaluation. Re-evaluate before relying on this score.'}
+        </div>
       )}
 
       {/* Main Grid */}
@@ -529,8 +545,8 @@ export const PromotionDashboard: React.FC = () => {
                   const snap = ev.evidence_snapshot_json || {};
                   const title = snap.title_ar || snap.title_en || 'Scholarly Paper';
                   const journal = snap.journal_name || 'Academic Journal';
-                  const rank = snap.metadata?.journal_rank || snap.metadata?.rank || (isAr ? 'غير مصنف' : 'Unranked');
-                  const role = snap.metadata?.author_role || snap.metadata?.role || 'Author';
+                  const rank = ('scoring_rank' in snap ? snap.scoring_rank : snap.metadata?.journal_rank || snap.metadata?.rank) || (isAr ? 'غير مصنف' : 'Unranked');
+                  const role = snap.scoring_role || snap.metadata?.author_role || snap.metadata?.role || 'Author';
 
                   return (
                     <div 
